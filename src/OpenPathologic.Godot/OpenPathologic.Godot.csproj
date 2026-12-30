@@ -1,0 +1,40 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OpenPathologic.Formats/OpenPathologic.Formats.csproj" />
+    <ProjectReference Include="../OpenPathologic.Runtime/OpenPathologic.Runtime.csproj" />
+  </ItemGroup>
+  <PropertyGroup Condition="Exists('../../output/generated-scripts/ImportedScene.g.cs')">
+    <DefineConstants>$(DefineConstants);IMPORTED_SCENE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('../../output/generated-scripts/ImportedScene.g.cs')">
+    <Compile Include="../../output/generated-scripts/ImportedScene.g.cs" />
+  </ItemGroup>
+  <!-- Optional campaigns need the shared scripts but are independent of each other. -->
+  <PropertyGroup Condition="Exists('../../output/generated-scripts/ImportedHaruspex.g.cs') And Exists('../../output/generated-scripts/ImportedScene.g.cs')">
+    <DefineConstants>$(DefineConstants);IMPORTED_HARUSPEX</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('../../output/generated-scripts/ImportedHaruspex.g.cs') And Exists('../../output/generated-scripts/ImportedScene.g.cs')">
+    <Compile Include="../../output/generated-scripts/ImportedHaruspex.g.cs" />
+  </ItemGroup>
+  <PropertyGroup Condition="Exists('../../output/generated-scripts/ImportedKlara.g.cs') And Exists('../../output/generated-scripts/ImportedScene.g.cs')">
+    <DefineConstants>$(DefineConstants);IMPORTED_KLARA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('../../output/generated-scripts/ImportedKlara.g.cs') And Exists('../../output/generated-scripts/ImportedScene.g.cs')">
+    <Compile Include="../../output/generated-scripts/ImportedKlara.g.cs" />
+  </ItemGroup>
+  <!-- Without the shared import, compile against the same empty assembly as the demo. Optional files alone cannot start a game. -->
+  <PropertyGroup Condition="'$(UseImportedAssembly)' == '' And !Exists('../../output/generated-scripts/ImportedScene.g.cs')">
+    <UseImportedAssembly>true</UseImportedAssembly>
+  </PropertyGroup>
+  <!-- ENG-90: the demo is built without any import, against an empty assembly that the player's PC replaces with its own. -->
+  <PropertyGroup Condition="'$(UseImportedAssembly)' == 'true'">
+    <DefineConstants>$(DefineConstants);IMPORTED_SCENE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(UseImportedAssembly)' == 'true'">
+    <ProjectReference Include="../OpenPathologic.Imported/OpenPathologic.Imported.csproj" />
+  </ItemGroup>
+</Project>

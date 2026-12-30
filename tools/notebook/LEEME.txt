@@ -1,0 +1,22 @@
+PRUEBA DE OPENPATHOLOGIC PARA OTRA COMPUTADORA
+
+Mide cómo anda el juego acá con cada calidad de video. No instala nada, no
+manda nada a ningún lado y escribe solo en esta carpeta.
+
+1. Copiá esta carpeta entera del pendrive al Escritorio (hacen falta 3 GB).
+2. Si el juego Pathologic Classic HD no está instalado en esta computadora,
+   poné su carpeta «data» acá adentro, al lado de este archivo.
+3. Enchufá la computadora a la corriente y cerrá los demás programas.
+4. Doble clic en PROBAR.cmd. Si Windows avisa que no conoce al autor:
+   «Más información» y «Ejecutar de todas formas».
+5. No toques nada. Tarda entre 10 y 30 minutos (30 como mucho). La pantalla dice
+   cuánto falta; entre una parte y otra se cierra y se abre sola.
+   Para parar antes, tecla Esc: lo medido queda guardado.
+6. Al terminar, llevate UN archivo de esta carpeta:
+   resultado-<fecha>-<hora>.txt
+
+El resultado trae el modelo de la computadora, sus piezas y los tiempos
+medidos. No trae nombres, números de serie ni datos de la red.
+
+Para borrar todo: borrá esta carpeta. El juego instalado, sus partidas y sus
+opciones no se tocan. Licencias: carpeta «programa\licencias».

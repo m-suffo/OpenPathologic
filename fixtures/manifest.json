@@ -1,0 +1,114 @@
+{
+  "synthetic": true,
+  "files": {
+    "valid.vfs": {
+      "length": 371,
+      "sha256": "8a394fc25c236745edae98d6c45339a1930d1a7fc1aa6f9dab798c419a8a2c92"
+    },
+    "empty.vfs": {
+      "length": 12,
+      "sha256": "7e769605b659d81c5dacc21c5585d57c4b02cac73849e8e6320ffe91d9f1980d"
+    },
+    "child.vfs": {
+      "length": 63,
+      "sha256": "73383c425986e134c5428c1f995464e23e1e273b7089a94b59bdb2bcf0fd3680"
+    },
+    "child-overlap.vfs": {
+      "length": 63,
+      "sha256": "09b1ee0961a055e2b7e71edee7e776450610c04cebe6557a72ae441259fab78b"
+    },
+    "child-duplicate.vfs": {
+      "length": 67,
+      "sha256": "5a597ca117b9e045f1d8c5f088d46d40f675a3ee7011569afeaae9de4aa46388"
+    },
+    "child-unsafe.vfs": {
+      "length": 62,
+      "sha256": "b1c4ec4a221dcbadc973f88974c057c9dd9f5590f568652bf9541c523e281f91"
+    },
+    "child-deeper.vfs": {
+      "length": 63,
+      "sha256": "b4fbcb0dc542e492c17fa3642ce3328e8e226f07922bc0aa73f243204f59dc10"
+    },
+    "child-many.vfs": {
+      "length": 63,
+      "sha256": "be7c5bc49fa084560c2b65ed855b4edb3be74e638833bd69e95700f9bcdb1aeb"
+    },
+    "child-truncated.vfs": {
+      "length": 36,
+      "sha256": "767f328bfca0d0a5e74df6cf7306527251d8660dd149d2ca1881a6b447fe1dd4"
+    },
+    "legacy.vfs": {
+      "length": 40,
+      "sha256": "c5abe5a1d5941f784f0a5421f5a4024e861b75dc10919f6a52f45d7a4cd8e87c"
+    },
+    "legacy-undefined.vfs": {
+      "length": 41,
+      "sha256": "4ae3b05760d1ccd73b05ddd1101578a62b73df481810e0873ac19debe95a3a20"
+    },
+    "bad-magic.vfs": {
+      "length": 371,
+      "sha256": "5aa464071622f39846211efa71dbbadded1312080d3ef40c16b1bc3550f6f408"
+    },
+    "lp2c.vfs": {
+      "length": 371,
+      "sha256": "5b27032c547476c3dbbe4f0bddce694aeb1099b393d95d0413a161628253a7ca"
+    },
+    "nested.vfs": {
+      "length": 371,
+      "sha256": "09123329958fefcd2def168da98c187df2a801de2a47d657ddc120a1ace49a85"
+    },
+    "truncated.vfs": {
+      "length": 31,
+      "sha256": "b2672b08e63f8ebd4b4cacc288e162d969e8fb51d43fbfc8dd806bd648760c3c"
+    },
+    "truncated-index.vfs": {
+      "length": 66,
+      "sha256": "027998483f52d1622d9a1cd083382b87f965ee326569f4c0fa286a8c24716258"
+    },
+    "unsafe.vfs": {
+      "length": 34,
+      "sha256": "685edfc9c93ed1d2efc4ecb6a80370bb3a3e4e271c37fd0fa6f857476cf5e333"
+    },
+    "duplicate.vfs": {
+      "length": 50,
+      "sha256": "39adb67109ca31ac6fc77169174c39156872a972965233f0bfe18a19aa4e0685"
+    },
+    "bad-encoding.vfs": {
+      "length": 31,
+      "sha256": "6f61a891f6b7ba49fe5bdc45a04612a6343994094708d81be388e324ce86e32e"
+    },
+    "bad-offset.vfs": {
+      "length": 33,
+      "sha256": "6f3e54851c52856af067096dbcffdeafdfbd32de7d0e0962320eacf473872fef"
+    },
+    "index-overlap.vfs": {
+      "length": 33,
+      "sha256": "30ce537bd647c713b2562682f5a5f45be60f8bdd6eb854ec4540450a544619a6"
+    },
+    "huge-count.vfs": {
+      "length": 33,
+      "sha256": "c0bb94c62887e3637e526e44676e31b6305c874c536087992ef5989dcd13e409"
+    },
+    "empty-name.vfs": {
+      "length": 31,
+      "sha256": "8e7c76327770bf7c34cd788c741e1b7e7a6e70e423fbc8a59373d91b2f5010dc"
+    }
+  },
+  "valid_entries": [
+    {
+      "path": "Example/test.txt",
+      "size": 25,
+      "sha256": "40d6c8b02ab750fcaa63b7be566d03e0df8fd3698090ddc1564e2ec6c2647ff6"
+    },
+    {
+      "path": "empty.bin",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "long/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "size": 3,
+      "sha256": "3608bca1e44ea6c4d268eb6db02260269892c0b42b86bbf1e77a6fa16c3c9282"
+    }
+  ]
+}

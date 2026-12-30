@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/OpenPathologic.Runtime/OpenPathologic.Runtime.csproj" />
+    <!-- Its log and its plan are tested here (ENG-139). -->
+    <ProjectReference Include="../../src/OpenPathologic.Demo/OpenPathologic.Demo.csproj" />
+  </ItemGroup>
+  <!-- ENG-33 D1-B: the local, uncommitted import enables the headless world-start run. -->
+  <PropertyGroup Condition="Exists('../../output/generated-scripts/ImportedScene.g.cs')">
+    <DefineConstants>$(DefineConstants);IMPORTED_SCENE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('../../output/generated-scripts/ImportedScene.g.cs')">
+    <Compile Include="../../output/generated-scripts/ImportedScene.g.cs" />
+  </ItemGroup>
+  <!-- ENG-85: the Haruspex's own scripts, for b1-quests. -->
+  <PropertyGroup Condition="Exists('../../output/generated-scripts/ImportedHaruspex.g.cs') And Exists('../../output/generated-scripts/ImportedScene.g.cs')">
+    <DefineConstants>$(DefineConstants);IMPORTED_HARUSPEX</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('../../output/generated-scripts/ImportedHaruspex.g.cs') And Exists('../../output/generated-scripts/ImportedScene.g.cs')">
+    <Compile Include="../../output/generated-scripts/ImportedHaruspex.g.cs" />
+  </ItemGroup>
+</Project>

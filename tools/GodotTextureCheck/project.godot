@@ -1,0 +1,12 @@
+config_version=5
+
+[application]
+config/name="GodotTextureCheck"
+run/main_scene="res://Check.tscn"
+config/features=PackedStringArray("4.8", "C#")
+
+[dotnet]
+project/assembly_name="GodotTextureCheck"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

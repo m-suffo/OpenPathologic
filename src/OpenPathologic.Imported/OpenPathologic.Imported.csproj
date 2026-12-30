@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The namespace of the generated scripts, which take the place of this assembly on the player's PC. -->
+    <RootNamespace>OpenPathologic.Generated</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OpenPathologic.Runtime/OpenPathologic.Runtime.csproj" />
+    <InternalsVisibleTo Include="OpenPathologic.Godot" />
+  </ItemGroup>
+</Project>

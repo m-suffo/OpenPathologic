@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- CONVENTIONS.md §2: an OverflowException in a parser means a bug, not bad data. -->
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+    <!-- CONVENTIONS.md §1: public library API has XML summaries; CS1591 fails the build otherwise. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+</Project>

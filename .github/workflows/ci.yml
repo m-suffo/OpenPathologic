@@ -1,0 +1,25 @@
+name: Build and synthetic tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    # Only GitHub's own machines: a pull request runs code of its author.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet build src/OpenPathologic.Cli
+      - run: dotnet format src/OpenPathologic.Formats --verify-no-changes
+      - run: dotnet format src/OpenPathologic.Cli --verify-no-changes
+      - run: dotnet format tests/OpenPathologic.Formats.Tests --verify-no-changes
+      - run: dotnet format src/OpenPathologic.Runtime --verify-no-changes
+      - run: dotnet format tests/OpenPathologic.Runtime.Tests --verify-no-changes
+      - run: dotnet run --project tests/OpenPathologic.Formats.Tests -- fixtures
+      - run: dotnet run --project tests/OpenPathologic.Runtime.Tests
+      - run: dotnet run --project src/OpenPathologic.Cli -- inspect fixtures/valid.vfs
+      - run: python --version
+      - run: python -m unittest discover -s tools -p 'test_*.py' -v
+      - run: python tools/validate_local.py fixtures
