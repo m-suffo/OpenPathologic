@@ -15,7 +15,7 @@ A reimplementation of the engine of *Pathologic Classic HD* in C#, with Godot 4.
 A test version of the Bachelor's first day, for 64-bit Windows 10 or 11. Its instructions are in Spanish.
 
 1. Install your own copy of *Pathologic Classic HD*. Only the GOG edition (1.0.3) is tested. The download has none of the game's files.
-2. Get the zip from [Releases](https://github.com/martinsuffo/OpenPathologic/releases) and extract all of it.
+2. Get the zip from [Releases](https://github.com/m-suffo/OpenPathologic/releases) and extract all of it.
 3. Open `OpenPathologic.exe`. Windows may warn that it does not know the author, because the program is not signed.
 4. The first time it looks for your game, or asks for its folder, and prepares the scripts, which takes a minute or more. After that it opens at once.
 
