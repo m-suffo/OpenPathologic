@@ -10,13 +10,24 @@ A reimplementation of the engine of *Pathologic Classic HD* in C#, with Godot 4.
 - The Haruspex and the Changeling are partial. Later days are not done.
 - Tested only with the GOG edition (1.0.3) on Windows. Steam, Linux and mods are untested.
 
-## Requirements
+## Play the demo
+
+A test version of the Bachelor's first day, for 64-bit Windows 10 or 11. Its instructions are in Spanish.
+
+1. Install your own copy of *Pathologic Classic HD*. Only the GOG edition (1.0.3) is tested. The download has none of the game's files.
+2. Get the zip from [Releases](https://github.com/martinsuffo/OpenPathologic/releases) and extract all of it.
+3. Open `OpenPathologic.exe`. Windows may warn that it does not know the author, because the program is not signed.
+4. The first time it looks for your game, or asks for its folder, and prepares the scripts, which takes a minute or more. After that it opens at once.
+
+Nothing else has to be installed, and the folder of the game is only read. `LEEME.txt` has the keys, how to remove it, and which files to send if it fails.
+
+## Build it yourself: requirements
 
 - .NET 10 SDK (the version is in `global.json`) and Godot 4.8 with .NET.
 - Python 3.11 or later, for the tools and their tests.
 - A graphics card with Vulkan or Direct3D 12.
 
-## Play
+## Play from the source
 
 The original scripts are translated to C# on your computer, from your copy, into `output/generated-scripts/`, which git ignores. The output folder must be empty or absent.
 
