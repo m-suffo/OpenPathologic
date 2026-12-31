@@ -167,13 +167,13 @@ internal sealed partial class QuestActors : Node3D
                 }
             }
 
-            // TownBuilder's static meshes are unlabelled, in world coordinates. Require a unique
+            // TownBuilder's static meshes are unlabelled. Require a unique
             // bounds match, including on a return to town after a save with removed bodies.
             var meshes = parent.GetChildren().OfType<MeshInstance3D>().ToArray();
             foreach (QuestActor actor in quests.Actors.Where(a => a.IsStreetBody))
             {
                 Vector3 center = RoomGeometry.PositionMeters(actor.Position!.Value);
-                var matches = meshes.Where(m => m.GetAabb().GetCenter().DistanceTo(center) < 0.1f).ToArray();
+                var matches = meshes.Where(m => (m.Transform * m.GetAabb()).GetCenter().DistanceTo(center) < 0.1f).ToArray();
                 if (matches.Length != 1) shown.Note(actor, "no unique corpse mesh at bounds centre");
                 else
                 {
@@ -324,7 +324,7 @@ internal sealed partial class QuestActors : Node3D
         };
         foreach (MeshInstance3D mesh in Bodies.Values)
         {
-            Aabb box = mesh.GetAabb();
+            Aabb box = mesh.Transform * mesh.GetAabb();
             query.Transform = new Transform3D(Basis.Identity, box.GetCenter());
             foreach (var hit in GetWorld3D().DirectSpaceState.IntersectShape(query))
             {

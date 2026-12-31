@@ -90,9 +90,8 @@ internal sealed class StreetFloor(Node3D town)
         if (node is CollisionObject3D or MultiMeshInstance3D) return;
         if (node is MeshInstance3D still && IsStatic(still))
         {
-            // The town's meshes hold their place in the world: the floors are only good for a mesh that was not moved.
             Transform3D world = RoomCharacter.World(still);
-            _still.Add((still, world * still.Mesh.GetAabb(), world == Transform3D.Identity ? _floors?.Of(still.Mesh) : null));
+            _still.Add((still, world * still.Mesh.GetAabb(), _floors?.Of(still, world)));
         }
         else _others.Add(node);
     }

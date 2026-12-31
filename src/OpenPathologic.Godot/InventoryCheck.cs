@@ -220,7 +220,7 @@ internal static class InventoryCheck
         Require(Order() == baseline, "The stack must come back to the first slot.");
         Drag(false, 1, Center(1) + new Vector2(15, 0));
         Require(window.LastDrop == "cancel" && Order() == baseline, "Dropping on the same slot must change nothing.");
-        // ENG-43s (provisional rule, Martin 2026-12-22): let go away from the window, the whole stack lies on the floor in front of the player.
+        // ENG-43s (provisional rule, 2026-12-22): let go away from the window, the whole stack lies on the floor in front of the player.
         // The state is in Runtime, the object is the item's inv_ mesh (a grey marker without one), and E at it takes the stack back.
         Camera3D eyes = window.GetViewport().GetCamera3D();
         Vector3 CenterOf(MeshInstance3D model) => model.GlobalTransform * model.Mesh.GetAabb().GetCenter();

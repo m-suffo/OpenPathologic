@@ -190,6 +190,16 @@ internal sealed partial class TownEnvironment : Node
     internal static IEnumerable<string> SkyTextures(TownWeather? weather) =>
         weather?.Presets.SelectMany(preset => preset.Sky).Distinct(StringComparer.OrdinalIgnoreCase) ?? [];
 
+    // The town leaves the tree while the player is in a house.
+    public override void _EnterTree() => ShareShadowMap(isStreet: true);
+
+    public override void _ExitTree() => ShareShadowMap(isStreet: false);
+
+    private void ShareShadowMap(bool isStreet)
+    {
+        if (GetViewport() == GetTree().Root) VideoQuality.ShareShadowMap(GetTree().Root, isStreet);
+    }
+
     public override void _Process(double delta)
     {
         UpdateWeather();

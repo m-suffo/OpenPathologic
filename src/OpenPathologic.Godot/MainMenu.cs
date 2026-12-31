@@ -99,8 +99,14 @@ internal sealed partial class MainMenu : CanvasLayer
     /// <summary>The settings, while they show.</summary>
     internal SettingsWindow? Settings { get; private set; }
 
+    /// <summary>The brightness page of the first start, while it shows.</summary>
+    internal BrightnessPage? Brightness { get; private set; }
+
     /// <summary>The message under the list of saved games.</summary>
     internal string Notice => _notice.Text;
+
+    /// <summary>Shows a message of the game on the main page, until a window opens or closes.</summary>
+    internal void Notify(string text) => _notice.Text = text;
 
     /// <summary>Whether "Load game" can be used (a saved game exists).</summary>
     internal bool CanLoad => _canLoad;
@@ -153,8 +159,9 @@ internal sealed partial class MainMenu : CanvasLayer
     private void CloseWindow()
     {
         _notice.Text = "";
-        Control? window = Settings;
+        Control? window = (Control?)Settings ?? Brightness;
         Settings = null;
+        Brightness = null;
 #if IMPORTED_SCENE
         window ??= Slots;
         Slots = null;
@@ -171,7 +178,7 @@ internal sealed partial class MainMenu : CanvasLayer
 #if IMPORTED_SCENE
         Slots != null ||
 #endif
-        Settings != null;
+        Settings != null || Brightness != null;
 
 #if IMPORTED_SCENE
     private void OpenSlots(bool saves)
@@ -204,6 +211,20 @@ internal sealed partial class MainMenu : CanvasLayer
         OpenWindow(Settings);
     }
 
+    /// <summary>Lets the player fit the picture to the screen, once: the first time the game opens with these settings.</summary>
+    internal void AskBrightness(GameSettings settings)
+    {
+        if (settings.Values.AskedBrightness || HasWindow) return;
+        Brightness = new BrightnessPage(_art, settings);
+        Brightness.Closed += () =>
+        {
+            settings.Apply(settings.Values with { AskedBrightness = true });
+            settings.Save();
+            Callable.From(CloseWindow).CallDeferred();
+        };
+        OpenWindow(Brightness);
+    }
+
     private void GoOn()
     {
         _done = true;
@@ -213,7 +234,9 @@ internal sealed partial class MainMenu : CanvasLayer
     /// <summary>Escape: out of a window, out of the character choice, or back to the game.</summary>
     internal void Back()
     {
-        if (Settings != null) Settings.Cancel();
+        if (Settings?.BrightnessPage is { } page) page.Cancel();
+        else if (Brightness != null) Brightness.Cancel();
+        else if (Settings != null) Settings.Cancel();
         else if (HasWindow) CloseWindow();
         else if (IsChoosing) ShowPage(choosing: false);
         else if (_inGame && !_done) GoOn();
@@ -432,6 +455,9 @@ internal sealed partial class MainMenu : CanvasLayer
         {
             case Key.Escape:
                 Back();
+                break;
+            case Key.Enter or Key.KpEnter when (Brightness ?? Settings?.BrightnessPage) is { } page:
+                page.Accept();
                 break;
             case var _ when HasWindow:
                 break;

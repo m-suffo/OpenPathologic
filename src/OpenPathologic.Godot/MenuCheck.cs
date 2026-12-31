@@ -146,6 +146,7 @@ internal static class MenuCheck
         SceneTree tree = view.GetTree();
         menu.Open();
         Require(!menu.Press("gameoptions"), "Without settings the entry must do nothing.");
+        await CheckBrightness(view, menu, Path.Combine(Path.GetDirectoryName(path)!, "brightness.cfg"));
         await CheckFirstStart(view, Path.Combine(Path.GetDirectoryName(path)!, "first-start.cfg"));
         GameSettings settings = GameSettings.Install(tree, path);
         await view.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
@@ -307,6 +308,63 @@ internal static class MenuCheck
         GD.Print($"menu_settings kept={kept}");
     }
 
+    // ENG-173: the page of the first start shows once, keeps what is chosen, and works on the scene.
+    private static async Task CheckBrightness(RoomView view, MainMenu menu, string path)
+    {
+        SceneTree tree = view.GetTree();
+        var place = new Node3D();
+        RoomBuilder.AddAmbient(place, new System.Numerics.Vector3(1, 2, 3));
+        global::Godot.Environment air = place.GetChildren().OfType<WorldEnvironment>().Single().Environment;
+        tree.Root.AddChild(place);
+        GameSettings settings = await Install();
+        menu.AskBrightness(settings);
+        BrightnessPage page = menu.Brightness!;
+        Require(page != null && !menu.Press("newgame"), "The first start must ask for the brightness.");
+        Require(air.AdjustmentColorCorrection == null, "The picture must start as it is made.");
+        page!.Move(BrightnessPage.Gamma, 1);
+        page.Move(BrightnessPage.White, 0.5f);
+        Require(settings.Values is { Gamma: 1.25f, White: 0.75f } && air.AdjustmentColorCorrection is GradientTexture1D { Gradient: { } curve } &&
+            curve.Colors[0].R == 0 && Math.Abs(curve.Colors[^1].R - 0.75f) < 0.001f && Math.Abs(curve.Colors[16].R - 0.75f * MathF.Pow(0.5f, 0.8f)) < 0.001f, "The scene does not follow the bars.");
+        page.Reset();
+        Require(settings.Values is { Gamma: 1, White: 1 } && air.AdjustmentColorCorrection == null, "The first picture did not come back.");
+        page.Move(BrightnessPage.White, 0.5f);
+        page.Accept();
+        await view.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        SettingValues kept = settings.Values;
+        Require(menu.Brightness == null && kept is { White: 0.75f, AskedBrightness: true }, "The page did not close with its values.");
+        Remove(settings);
+        settings = await Install();
+        menu.AskBrightness(settings);
+        Require(settings.Values == kept && menu.Brightness == null, "The brightness must be kept and asked for once.");
+        // From the options: Escape leaves the page first, without its changes.
+        menu.Press("gameoptions");
+        menu.Settings!.Press("quality");
+        menu.Settings.OpenBrightness();
+        menu.Settings.BrightnessPage!.Move(BrightnessPage.White, 0);
+        Require(settings.Values.White == 0.5f, "The page of the options does not work.");
+        menu.Back();
+        Require(menu.Settings is { BrightnessPage: null, Page: "quality" } && settings.Values == kept, "Escape must take the page back and stay in the options.");
+        menu.Back();
+        await view.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        Remove(settings);
+        tree.Root.RemoveChild(place);
+        place.Free();
+        File.Delete(path);
+
+        async Task<GameSettings> Install()
+        {
+            GameSettings installed = GameSettings.Install(tree, path);
+            await view.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            return installed;
+        }
+
+        void Remove(GameSettings installed)
+        {
+            tree.Root.RemoveChild(installed);
+            installed.Free();
+        }
+    }
+
     // The preset of the very first start, with a file of its own (ENG-145).
     private static async Task CheckFirstStart(RoomView view, string path)
     {
@@ -374,7 +432,9 @@ internal static class MenuCheck
         place.AddChild(lamp);
         // As the game looked before there were levels, both without the settings and with their defaults.
         Require(IsToday(), "The town must start with the high quality.");
+        Require(LampPlaces() == "4,4,16,64", "A house must keep the large shadows of its lamps.");
         root.AddChild(place);
+        Require(LampPlaces() == "16,16,16,16", "The street must have one size of lamp shadow.");
         Require(IsToday() && root.PositionalShadowAtlasSize == 8192 && fullScale == 1 && root.Msaa3D == Viewport.Msaa.Msaa4X, "The defaults must change nothing.");
         // The filters and the size of the sun's map cannot be read back: the project has the values the high level sets.
         Require(ProjectSettings.GetSetting("rendering/lights_and_shadows/directional_shadow/size").AsInt32() == 4096 && ProjectSettings.GetSetting("rendering/lights_and_shadows/directional_shadow/16_bits").AsBool() &&
@@ -392,29 +452,34 @@ internal static class MenuCheck
         }
 
         window.Next(SettingsWindow.Preset);
-        Require(window.ValueText(SettingsWindow.Preset) == "Medium" && window.ValueText("anisotropic_scrollbar") == "8x" && root.Msaa3D == Viewport.Msaa.Msaa2X && Math.Abs(root.Scaling3DScale - 0.85f) < 0.001f,
+        Require(window.ValueText(SettingsWindow.Preset) == "Medium" && window.ValueText("anisotropic_scrollbar") == "8x" && root.Msaa3D == Viewport.Msaa.Disabled &&
+            Math.Abs(root.Scaling3DScale - 0.67f) < 0.001f && root.Scaling3DMode == Viewport.Scaling3DModeEnum.Fsr && air is { SsaoEnabled: false, GlowEnabled: true } && !window.Parts.IsChecked("dof_check"),
             "The medium preset was not in use.");
         Require(suns.All(sun => sun.ShadowEnabled && sun.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Parallel4Splits) && plants.CastShadow == GeometryInstance3D.ShadowCastingSetting.On &&
             batch.VisibleInstanceCount == -1 && bush.SurfaceGetMaterial(0) is ShaderMaterial && plants.Visible && lamp is { ShadowEnabled: true, DistanceFadeShadow: 40 } && root.PositionalShadowAtlasSize == 8192, "The medium level must keep every near shadow.");
+        Require(LampPlaces() == "16,16,16,16", "The street of the medium level must have one size of lamp shadow.");
         Require(!farPlants.Visible && shed is { Visible: true, CastShadow: GeometryInstance3D.ShadowCastingSetting.Off }, "The medium level must leave out what is far.");
         // The same metres near the eye.
         Require(suns.All(sun => Math.Abs(sun.DirectionalShadowSplit1 * sun.DirectionalShadowMaxDistance - 4.2f) < 0.01f && Math.Abs(sun.DirectionalShadowSplit2 * sun.DirectionalShadowMaxDistance - 12) < 0.01f &&
             Math.Abs(sun.DirectionalShadowSplit3 * sun.DirectionalShadowMaxDistance - 30) < 0.01f && Math.Abs(sun.DirectionalShadowFadeStart * sun.DirectionalShadowMaxDistance - 36) < 0.01f), "The near shadows of the medium level changed.");
         window.Next(SettingsWindow.Preset);
-        Require(window.ValueText(SettingsWindow.Preset) == "Low" && !window.Parts.IsChecked("ssao_check") && !window.Parts.IsChecked("bloom_check") && !window.Parts.IsChecked("dof_check") && window.Parts.IsChecked("fxaa_check") &&
+        Require(window.ValueText(SettingsWindow.Preset) == "Low" && root.Scaling3DMode == Viewport.Scaling3DModeEnum.Bilinear && !window.Parts.IsChecked("ssao_check") && !window.Parts.IsChecked("bloom_check") && !window.Parts.IsChecked("dof_check") && window.Parts.IsChecked("fxaa_check") &&
             air is { SsaoEnabled: false, GlowEnabled: false } && plants is { Visible: true, CastShadow: GeometryInstance3D.ShadowCastingSetting.On } && batch.VisibleInstanceCount == 6 &&
             lamp is { ShadowEnabled: true, DistanceFadeEnabled: true, DistanceFadeShadow: 15 } && suns.All(sun => sun is { ShadowEnabled: true, DirectionalShadowMode: DirectionalLight3D.ShadowMode.Parallel2Splits }), "The low preset was not in use.");
+        Require(LampPlaces() == "4,4,16,64", "The small map of the low level must keep its large shadows.");
         window.Parts.Toggle("ssao_check");
         Require(window.ValueText(SettingsWindow.Preset) == "Custom", "Values of the player's own must show as custom.");
         window.Next(SettingsWindow.Preset);
         Require(window.ValueText(SettingsWindow.Preset) == "High" && window.Parts.IsChecked("ssao_check") && IsToday() && root.PositionalShadowAtlasSize == 8192, "The high preset did not come back.");
+        Require(LampPlaces() == "16,16,16,16", "The high preset must share the shadow map of the street again.");
 
         // The other page: every line goes through its values and back, and the preset follows.
         window.Press("quality");
         foreach ((string line, string[] texts) in new (string, string[])[]
         {
             (SettingsWindow.RenderScale, ["100%", "85%", "75%", "67%", "50%"]), (SettingsWindow.SunShadows, ["High", "Medium", "Low", "Off"]),
-            (SettingsWindow.LampShadows, ["High", "Medium", "Low", "Off"]), (SettingsWindow.Grass, ["High", "Medium", "Low"]), ("msaa", ["4x", "8x", "Off", "2x"])
+            (SettingsWindow.LampShadows, ["High", "Medium", "Low", "Off"]), (SettingsWindow.Grass, ["High", "Medium", "Low"]), ("msaa", ["4x", "8x", "Off", "2x"]),
+            (SettingsWindow.Enlarging, ["Off", "FSR 1", "FSR 2"])
         })
         {
             foreach (string text in texts)
@@ -422,16 +487,42 @@ internal static class MenuCheck
                 Require(window.ValueText(line) == text && window.ValueText(SettingsWindow.Preset) == (text == texts[0] ? "High" : "Custom"), $"The line {line} shows {window.ValueText(line)} and not {text}.");
                 if (text == "Off" && line == SettingsWindow.SunShadows) Require(suns.All(sun => !sun.ShadowEnabled) && root.PositionalShadowAtlasSize == 8192, "Only the sun and the moon must lose their shadows.");
                 if (text == "Off" && line == SettingsWindow.LampShadows) Require(suns.All(sun => sun.ShadowEnabled) && root.PositionalShadowAtlasSize == 0, "Only the lamps must lose their shadows.");
+                if (text == "FSR 2" && line == SettingsWindow.Enlarging)
+                {
+                    Require(root is { Scaling3DMode: Viewport.Scaling3DModeEnum.Fsr2, Scaling3DScale: 1, Msaa3D: Viewport.Msaa.Disabled, ScreenSpaceAA: Viewport.ScreenSpaceAAEnum.Disabled }, "FSR 2 must smooth the edges alone, also at full size.");
+                    window.Next("msaa");
+                    Require(window.ValueText("msaa") == "FSR 2" && settings.Values.Msaa == 4, "The smoothing must wait while FSR 2 does it.");
+                }
+                if (text == "FSR 1") Require(root.Scaling3DMode == Viewport.Scaling3DModeEnum.Bilinear, "A scene of full size needs no enlarging.");
                 if (text == "50%") Require(root.Scaling3DScale == 0.5f, "The scene is not drawn at half the size.");
                 if (text == "Off" && line == "msaa") Require(root.Msaa3D == Viewport.Msaa.Disabled, "The smoothing of the edges did not turn off.");
                 window.Next(line);
             }
             Require(window.ValueText(line) == texts[0], $"The line {line} did not come around.");
         }
+        // FSR never draws at half the size: turning it on goes up to 67%, and the line of the scale leaves 50% out.
+        for (int i = 0; i < 4; i++) window.Next(SettingsWindow.RenderScale);
+        Require(window.ValueText(SettingsWindow.RenderScale) == "50%", "The scene is not at half the size.");
+        window.Next(SettingsWindow.Enlarging);
+        Require(window.ValueText(SettingsWindow.RenderScale) == "67%" && root.Scaling3DMode == Viewport.Scaling3DModeEnum.Fsr, "FSR 1 must not draw at half the size.");
+        window.Next(SettingsWindow.Enlarging);
+        Require(window.ValueText(SettingsWindow.RenderScale) == "67%" && root.Scaling3DMode == Viewport.Scaling3DModeEnum.Fsr2, "FSR 2 must not draw at half the size.");
+        window.Next(SettingsWindow.RenderScale);
+        Require(window.ValueText(SettingsWindow.RenderScale) == "100%", "With FSR, full size must come after 67%.");
+        window.Next(SettingsWindow.Enlarging);
         Require(IsToday() && VideoQuality.PresetOf(settings.Values) == "High", "The lines did not go back to the defaults.");
         window.Press("video");
         root.RemoveChild(place);
+        Require(LampPlaces() == "4,4,16,64", "The large lamp shadows did not come back in the house.");
         place.Free();
+
+        string LampPlaces() => string.Join(',', Enumerable.Range(0, 4).Select(i => root.GetPositionalShadowAtlasQuadrantSubdiv(i) switch
+        {
+            Viewport.PositionalShadowAtlasQuadrantSubdiv.Subdiv4 => 4,
+            Viewport.PositionalShadowAtlasQuadrantSubdiv.Subdiv16 => 16,
+            Viewport.PositionalShadowAtlasQuadrantSubdiv.Subdiv64 => 64,
+            _ => 0
+        }));
 
         MultiMesh Batch()
         {
@@ -468,6 +559,11 @@ internal static class MenuCheck
             await Reads("render_scale=-5", first with { RenderScale = 50 });
             await Reads("frame_limit=75", first with { FrameLimit = 60 });
             await Reads("render_scale=400", first);
+            await Reads("sharp=true", first with { Upscaling = Upscaling.Fsr1 });
+            await Reads("sharp=1", first);
+            await Reads("sharp=true\nupscaling=\"Plain\"", first);
+            await Reads("upscaling=\"Fsr2\"\nrender_scale=50", first with { Upscaling = Upscaling.Fsr2, RenderScale = 67 });
+            await Reads("upscaling=\"Fsr9\"", first);
             foreach ((string name, Func<SettingValues, SettingValues> set) in VideoQuality.Presets)
             {
                 GameSettings settings = await Install("");

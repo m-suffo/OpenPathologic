@@ -17,8 +17,9 @@ internal sealed class TownFiles : IDisposable
     /// <summary>One surface of a mesh, converted. <see cref="Group"/> says what it is, without the points it was converted from.</summary>
     internal sealed record Surface(MeshGroup Group, RoomGeometry.SurfaceArrays Arrays);
 
-    /// <summary>A mesh and its place in the archive. A plant that was cut (<see cref="PlantOutline"/>) keeps the box of the whole one.</summary>
-    internal sealed record Model(IReadOnlyList<Surface> Surfaces, VfsEntry Entry, Aabb? Box = null);
+    /// <summary>A mesh and its place in the archive. A plant that was cut (<see cref="PlantOutline"/>) keeps the box of the whole one.
+    /// <paramref name="Signature"/> is <see cref="TownShapes.SignatureOf"/>.</summary>
+    internal sealed record Model(IReadOnlyList<Surface> Surfaces, VfsEntry Entry, Aabb? Box = null, string? Signature = null);
 
     /// <summary>The copies of one model in one square of a table, as the twelve numbers of each that a MultiMesh keeps.</summary>
     internal sealed record Batch(string Model, int Count, float[] Buffer);
@@ -154,8 +155,9 @@ internal sealed class TownFiles : IDisposable
         StaticMesh geometry = StaticMeshParser.Parse(bytes, entry.Path, entry.Offset);
         foreach (MeshGroup group in geometry.Groups)
             if (group.TextureName is { } texture) PictureOf(texture);
-        return new Model([.. geometry.Groups.Select(group => new Surface(
-            group with { Positions = [], Normals = [], UVs = [], Indices = [] }, RoomGeometry.ConvertSurface(group.Positions, group.Normals, group.UVs, group.Indices)))], entry);
+        Surface[] surfaces = [.. geometry.Groups.Select(group => new Surface(
+            group with { Positions = [], Normals = [], UVs = [], Indices = [] }, RoomGeometry.JoinCopies(RoomGeometry.ConvertSurface(group.Positions, group.Normals, group.UVs, group.Indices))))];
+        return new Model(surfaces, entry, Signature: TownShapes.SignatureOf(surfaces));
     }
 
     private Model LoadPlant(string name)

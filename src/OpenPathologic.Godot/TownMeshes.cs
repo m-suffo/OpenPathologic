@@ -18,6 +18,7 @@ internal sealed class TownMeshes(VfsArchive textures, TownFiles files, TownSubse
     private readonly Dictionary<string, StandardMaterial3D> _materials = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, StandardMaterial3D> _lampGlass = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Image.Format, (int Count, long Bytes)> _uploaded = [];
+    private readonly TownShapes _shapes = new();
     private long _meshBytes;
 
     /// <summary>The windows and disease decals taken out of the house meshes.</summary>
@@ -31,6 +32,7 @@ internal sealed class TownMeshes(VfsArchive textures, TownFiles files, TownSubse
     internal int LampGlassSurfaceCount { get; private set; }
     internal int TextureCount { get; private set; }
     internal int MissingTextureCount { get; private set; }
+    internal int SharedMeshCount => _shapes.SharedCount;
     internal int LoadedBytes => MaxTownSize - _remainingSize;
     /// <summary>The bytes of the copies of the plants.</summary>
     internal long InstanceBytes { get; set; }
@@ -46,23 +48,66 @@ internal sealed class TownMeshes(VfsArchive textures, TownFiles files, TownSubse
     /// <summary>The least opaque point of a plant's picture that shows.</summary>
     internal const float PlantCutoff = 0.55f;
 
-    internal ArrayMesh LoadMesh(string name, out int triangles, bool isGroundCover = false, SceneActorDeclaration? declaration = null)
+    /// <summary>A model of the town in its place. One that <paramref name="canShare"/> its mesh may be a copy of another that was moved there:
+    /// then its mesh is not in the coordinates of the world.</summary>
+    internal MeshInstance3D LoadSolid(string name, out int triangles, SceneActorDeclaration? declaration, bool canShare)
     {
-        TownFiles.Model model = isGroundCover ? files.Plant(name) : files.TakeModel(name);
+        TownFiles.Model model = files.TakeModel(name);
         Charge(model.Entry);
+        var solid = new List<RoomGeometry.SurfaceArrays>();
+        MeshInstance3D node;
+        // The lamps glow with materials of their own.
+        canShare &= declaration != null && !TownBuilder.IsStreetLamp(declaration);
+        if (canShare && _shapes.Find(model) is { } copy)
+        {
+            triangles = copy.Shape.Triangles;
+            node = new MeshInstance3D { Mesh = copy.Shape.Mesh, Transform = copy.Place };
+            for (int i = 0; i < model.Surfaces.Count; i++)
+            {
+                // The floor is the one that is drawn, not the one of the file, which is up to some millimetres away.
+                (MeshGroup group, RoomGeometry.SurfaceArrays arrays) = copy.Shape.Model.Surfaces[i];
+                if (copy.Shape.Parts[i] is { } part)
+                    Floors.Add(Subsets.Add(declaration!, group, part, copy.Place, arrays.Indices.Length / 3, MaterialFor(group.TextureName)), [arrays]);
+                else solid.Add(arrays);
+            }
+        }
+        else
+        {
+            var parts = new ArrayMesh?[model.Surfaces.Count];
+            ArrayMesh mesh = Build(model, out triangles, isGroundCover: false, declaration, solid, parts);
+            if (canShare) _shapes.Add(new TownShapes.Shape(model, mesh, triangles, parts));
+            node = new MeshInstance3D { Mesh = mesh };
+        }
+        Floors.Add(node, solid);
+        return node;
+    }
+
+    /// <summary>The mesh of a plant, which its copies place.</summary>
+    internal ArrayMesh LoadPlant(string name, out int triangles)
+    {
+        TownFiles.Model model = files.Plant(name);
+        Charge(model.Entry);
+        return Build(model, out triangles, isGroundCover: true, null, [], new ArrayMesh?[model.Surfaces.Count]);
+    }
+
+    private ArrayMesh Build(TownFiles.Model model, out int triangles, bool isGroundCover, SceneActorDeclaration? declaration,
+        List<RoomGeometry.SurfaceArrays> solid, ArrayMesh?[] parts)
+    {
         var mesh = new ArrayMesh();
         triangles = 0;
-        var solid = new List<RoomGeometry.SurfaceArrays>();
-        foreach ((MeshGroup group, RoomGeometry.SurfaceArrays arrays) in model.Surfaces)
+        for (int i = 0; i < model.Surfaces.Count; i++)
         {
+            (MeshGroup group, RoomGeometry.SurfaceArrays arrays) = model.Surfaces[i];
             StandardMaterial3D material = MaterialFor(group.TextureName);
             int vertices = arrays.Vertices.Length;
             _meshBytes += vertices * (arrays.Normals.Length > 0 || isGroundCover ? 24L : 20L) + arrays.Indices.Length * (vertices <= ushort.MaxValue ? 2L : 4L);
             if (declaration != null && group.GroupId is 100 or 200)
             {
                 // Windows and disease decals share the house mesh, but not its collision hull.
-                Subsets.Add(declaration, group, arrays, material);
-                Floors.Add(Subsets.Surfaces[^1].Node.Mesh, [arrays]);
+                var part = new ArrayMesh();
+                RoomGeometry.AddSurface(part, arrays, material);
+                parts[i] = part;
+                Floors.Add(Subsets.Add(declaration, group, part, Transform3D.Identity, arrays.Indices.Length / 3, material), [arrays]);
                 continue;
             }
             if (isGroundCover && arrays.Normals.Length == 0)
@@ -96,7 +141,6 @@ internal sealed class TownMeshes(VfsArchive textures, TownFiles files, TownSubse
         }
         // The distance at which a square of plants goes, and which plants are low, do not change with the cut.
         if (model.Box is { } box) mesh.CustomAabb = box;
-        if (!isGroundCover) Floors.Add(mesh, solid);
         return mesh;
     }
 

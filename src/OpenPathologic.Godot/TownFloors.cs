@@ -23,13 +23,15 @@ internal sealed class FloorMesh
     internal long Bytes => _triangles.Length * 36L + _nodes.Length * 24L;
     internal int TriangleCount => _triangles.Length;
 
-    internal static FloorMesh Build(IReadOnlyList<RoomGeometry.SurfaceArrays> surfaces)
+    internal static FloorMesh Build(IReadOnlyList<RoomGeometry.SurfaceArrays> surfaces, Transform3D place)
     {
+        bool isMoved = place != Transform3D.Identity;
         var found = new List<(Vector3 A, Vector3 B, Vector3 C)>();
         foreach (RoomGeometry.SurfaceArrays surface in surfaces)
             for (int i = 0; i + 2 < surface.Indices.Length; i += 3)
             {
                 Vector3 a = surface.Vertices[surface.Indices[i]], b = surface.Vertices[surface.Indices[i + 1]], c = surface.Vertices[surface.Indices[i + 2]];
+                if (isMoved) (a, b, c) = (place * a, place * b, place * c);
                 Vector3 normal = (b - a).Cross(c - a);
                 if (MathF.Abs(normal.Y) >= LeastArea && RoomCharacter.IsFloor(normal)) found.Add((a, b, c));
             }
@@ -110,13 +112,20 @@ internal sealed class FloorMesh
 /// mesh, so nothing is read back from the graphics card (ENG-154). A child of the town, and gone with it. Main thread only.</summary>
 internal sealed partial class TownFloors : Node
 {
-    private readonly Dictionary<ulong, Task<FloorMesh>> _floors = [];
+    private readonly Dictionary<ulong, (Transform3D Place, Task<FloorMesh> Floor)> _floors = [];
 
-    internal void Add(Mesh mesh, IReadOnlyList<RoomGeometry.SurfaceArrays> surfaces) => _floors.Add(mesh.GetInstanceId(), Task.Run(() => FloorMesh.Build(surfaces)));
+    /// <param name="node">Already in its place.</param>
+    /// <param name="surfaces">What its mesh was made from, in the coordinates of the mesh.</param>
+    internal void Add(MeshInstance3D node, IReadOnlyList<RoomGeometry.SurfaceArrays> surfaces)
+    {
+        Transform3D place = node.Transform;
+        _floors.Add(node.GetInstanceId(), (place, Task.Run(() => FloorMesh.Build(surfaces, place))));
+    }
 
-    /// <summary>The floor of a mesh, or null when the town was not built with it.</summary>
-    internal Task<FloorMesh>? Of(Mesh mesh) => _floors.GetValueOrDefault(mesh.GetInstanceId());
+    /// <summary>The floor of a model, or null when the town was not built with it or it was moved since.</summary>
+    internal Task<FloorMesh>? Of(MeshInstance3D node, Transform3D world) =>
+        _floors.TryGetValue(node.GetInstanceId(), out var known) && known.Place == world ? known.Floor : null;
 
     /// <summary>What they take, for a check. Waits for all.</summary>
-    internal (int Meshes, long Triangles, long Bytes) Size => (_floors.Count, _floors.Values.Sum(floor => (long)floor.Result.TriangleCount), _floors.Values.Sum(floor => floor.Result.Bytes));
+    internal (int Meshes, long Triangles, long Bytes) Size => (_floors.Count, _floors.Values.Sum(each => (long)each.Floor.Result.TriangleCount), _floors.Values.Sum(each => each.Floor.Result.Bytes));
 }

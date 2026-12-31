@@ -36,6 +36,7 @@ internal static class SceneChangeCheck
         ScriptHost host = services.Host;
         if (room.Variables.Count == 0 || introduction == null) throw new InvalidOperationException("Expected Runtime variables from the conversation.");
 
+        await CheckLostTown(view, services);
         int played = services.SoundPlays.Count;
         if (!services.Use(exit, eye) || view.PendingChange == null)
             throw new InvalidOperationException("The released exit door did not start a scene change.");
@@ -87,6 +88,30 @@ internal static class SceneChangeCheck
         GD.Print($"exit_clock day={clock.Day} time={clock.TimeOfDay:HH:mm} variables={room.Variables.Count}");
         await CheckTriggers(view, services, player);
         GD.Print("Scene change check passed.");
+    }
+
+    // ENG-172: a town that cannot be loaded leaves the player in the house, and the next way out builds it again.
+    private static async Task CheckLostTown(RoomView view, RoomScriptServices services)
+    {
+        (Node3D house, ObjectRoom? room) = (view.Active, services.Objects);
+        RoomPlayer inside = view.GetChildren().OfType<RoomPlayer>().Single();
+        Vector3 spot = inside.GlobalPosition;
+        ScenePoint outside = WorldStart.FindLocator(services.Home!.Room.OutdoorPoints!, TownBuilder.DoorPoint)!;
+        view.Change!.TownLoadPhase = (_, _) => throw new IOException("A lost file.");
+        bool isRefused = false;
+        try { await view.Enter(new PlayerPlacement(WorldStart.OutdoorScene, outside.Position, outside.Direction)); }
+        catch (IOException) { isRefused = true; }
+        view.Change.TownLoadPhase = null;
+        await view.ToSignal(view.GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!isRefused || view.Active != house || !house.IsInsideTree() || house.ProcessMode != Node.ProcessModeEnum.Inherit || services.Objects != room ||
+            view.Change.IsChanging || view.TownPlayer != null || inside.GlobalPosition != spot || view.Collisions.SurfaceCount != 0 ||
+            view.GetTree().GetNodeCountInGroup(nameof(LoadingScreen)) != 0)
+            throw new InvalidOperationException("A town that cannot be loaded did not leave the player in the house.");
+        GD.Print("lost_town=back_in_house");
+        // ENG-176: without its picture the loading screen is black, and the door still opens.
+        LoadingScreen? dark = await LoadingScreen.Show(view, Path.Combine(Path.GetTempPath(), "no-such-folder"));
+        if (dark == null) throw new InvalidOperationException("A lost picture took the loading screen away.");
+        dark.Free();
     }
 
     private static async Task CheckTriggers(RoomView view, RoomScriptServices services, RoomPlayer player)

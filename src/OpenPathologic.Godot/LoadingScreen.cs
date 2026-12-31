@@ -1,4 +1,5 @@
 using Godot;
+using OpenPathologic.Formats;
 
 namespace OpenPathologic.Godot;
 
@@ -15,7 +16,7 @@ internal sealed partial class LoadingScreen : CanvasLayer
     private ulong _drawn;
     private double _done;
 
-    private LoadingScreen(string directory)
+    private LoadingScreen(Texture2D? art)
     {
         ProcessMode = ProcessModeEnum.Always;
         // Over the fades of the doors.
@@ -23,11 +24,14 @@ internal sealed partial class LoadingScreen : CanvasLayer
         AddToGroup(nameof(LoadingScreen));
         var picture = new TextureRect
         {
-            Texture = new PlayerArt(directory).Texture($"loading_wide_bk0{Random.Shared.Next(PictureCount) + 1}.tex"),
+            Texture = art,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.Scale
         };
         picture.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        var dark = new ColorRect { Color = Colors.Black };
+        dark.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        AddChild(dark);
         AddChild(picture);
         foreach (ColorRect rect in new[] { new ColorRect { Color = new Color(0, 0, 0, 0.6f) }, _bar })
         {
@@ -65,12 +69,23 @@ internal sealed partial class LoadingScreen : CanvasLayer
         screen._drawn = Time.GetTicksMsec();
     }
 
+    // A lost picture must not stop a door from opening: the screen is black then.
+    private static Texture2D? Art(string directory)
+    {
+        try { return new PlayerArt(directory).Texture($"loading_wide_bk0{Random.Shared.Next(PictureCount) + 1}.tex"); }
+        catch (Exception error) when (error is PathologicDataException or IOException or KeyNotFoundException or UnauthorizedAccessException)
+        {
+            GD.PrintErr($"The loading picture could not be read: {error.Message}");
+            return null;
+        }
+    }
+
     /// <summary>Shows one and waits until it has been drawn. Null when there is one already.</summary>
     internal static async Task<LoadingScreen?> Show(Node parent, string directory)
     {
         SceneTree tree = parent.GetTree();
         if (tree.GetNodesInGroup(nameof(LoadingScreen)).Count != 0) return null;
-        var screen = new LoadingScreen(directory);
+        var screen = new LoadingScreen(Art(directory));
         parent.AddChild(screen);
         for (int i = 0; i < 2; i++) await parent.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         return screen;

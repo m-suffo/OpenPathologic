@@ -14,6 +14,8 @@ internal static class RoomSelfCheck
 {
     internal static void CheckScript(Node3D parent)
     {
+        CheckCopies();
+        CheckShapes();
         var point = new ScenePoint("test", new Position(100, 0, 200), Position.UnitZ);
         var services = new RoomScriptServices(parent, "test.isc", [point]);
         ScriptHost host = services.Host;
@@ -40,6 +42,39 @@ internal static class RoomSelfCheck
         services.Advance(TimeSpan.FromHours(1));
         if (GodotObject.IsInstanceValid(marker)) throw new InvalidOperationException("Actor removal failed.");
         services.RemoveActor(services.AddBlankActor(services.Self, point.Name, "test.bin"));
+    }
+
+    // ENG-175: a model that was only turned and moved is found with its place; one that was mirrored or bent is another shape.
+    private static void CheckShapes()
+    {
+        Vector3[] points = [Vector3.Zero, new(4, 0, 0), new(0, 2, 0), new(0, 0, 1)];
+        Vector3[] normals = [Vector3.Up, Vector3.Right, Vector3.Up, Vector3.Back];
+        var place = new Transform3D(new Basis(Vector3.Up, 2.1f), new Vector3(150, 9, -210));
+        if (TownShapes.Fit(Model(p => p, n => n), Model(p => place * p, n => place.Basis * n)) is not { } found || !points.All(p => (found * p).DistanceTo(place * p) < 0.001f))
+            throw new InvalidOperationException("A copy of a model was not found in its place.");
+        if (TownShapes.Fit(Model(p => p, n => n), Model(p => p * new Vector3(-1, 1, 1), n => n * new Vector3(-1, 1, 1))) != null ||
+            TownShapes.Fit(Model(p => p, n => n), Model(p => p.Z > 0 ? p + Vector3.Up * 0.05f : p, n => n)) != null ||
+            TownShapes.Fit(Model(p => p, n => n), Model(p => p, n => n == Vector3.Back ? Vector3.Forward : n)) != null)
+            throw new InvalidOperationException("A different model was taken for a copy.");
+
+        TownFiles.Surface[] Model(Func<Vector3, Vector3> point, Func<Vector3, Vector3> normal) =>
+            [new TownFiles.Surface(null!, new RoomGeometry.SurfaceArrays([.. points.Select(point)], [.. normals.Select(normal)], [], [0, 1, 2, 0, 2, 3]))];
+    }
+
+    // ENG-174: exact copies of a vertex are joined; one that differs in any of its three parts is not, and every corner stays as it was.
+    private static void CheckCopies()
+    {
+        Vector3 a = Vector3.Zero, b = Vector3.Right, c = Vector3.Up, up = Vector3.Up, back = Vector3.Back;
+        var source = new RoomGeometry.SurfaceArrays([a, b, c, a, b, a, a], [up, up, up, up, back, up, up],
+            [Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.Zero, Vector2.One, Vector2.Zero], [0, 1, 2, 3, 4, 5, 6, 2, 1]);
+        RoomGeometry.SurfaceArrays joined = RoomGeometry.JoinCopies(source);
+        if (joined.Vertices.Length != 5 || joined.Normals.Length != 5 || joined.UVs.Length != 5 || !Corners(joined).SequenceEqual(Corners(source)))
+            throw new InvalidOperationException("Joining the copies of a vertex changed the surface.");
+        RoomGeometry.SurfaceArrays plain = RoomGeometry.JoinCopies(new RoomGeometry.SurfaceArrays([a, b, a], [], [], [0, 1, 2]));
+        if (plain.Vertices.Length != 2 || plain.Normals.Length != 0 || plain.UVs.Length != 0 || !plain.Indices.SequenceEqual([0, 1, 0]))
+            throw new InvalidOperationException("A surface without normals was joined wrongly.");
+
+        static IEnumerable<(Vector3, Vector3, Vector2)> Corners(RoomGeometry.SurfaceArrays each) => each.Indices.Select(i => (each.Vertices[i], each.Normals[i], each.UVs[i]));
     }
 
     internal static void CheckRoom(Node3D parent)

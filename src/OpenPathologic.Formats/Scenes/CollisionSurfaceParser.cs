@@ -20,6 +20,14 @@ public static class CollisionSurfaceParser
     /// <summary>Reads a single compressed geometry block without its length prefix.</summary>
     public static CollisionSurface Parse(ReadOnlySpan<byte> bytes)
     {
+        ValidateSize(bytes.Length);
+        return ParseBlock(bytes.ToArray());
+    }
+
+    // Actors already own the framed block. The inflater only reads it.
+    internal static CollisionSurface ParseBlock(byte[] bytes)
+    {
+        ValidateSize(bytes.Length);
         ReadOnlySpan<byte> data = Inflate(bytes);
         if (data.Length < 8) throw new MalformedDataException("Truncated surface header.");
         uint vertexCount = BinaryPrimitives.ReadUInt32LittleEndian(data);
@@ -57,11 +65,15 @@ public static class CollisionSurfaceParser
         return new CollisionSurface(Array.AsReadOnly(positions), Array.AsReadOnly(triangles));
     }
 
-    private static byte[] Inflate(ReadOnlySpan<byte> bytes)
+    private static void ValidateSize(int size)
     {
-        if (bytes.Length < 8) throw new MalformedDataException("Truncated compressed surface.");
-        if (bytes.Length > MaxSize) throw new UnsupportedFormatException("Compressed surface exceeds the size limit.");
-        using var input = new MemoryStream(bytes.ToArray(), writable: false);
+        if (size < 8) throw new MalformedDataException("Truncated compressed surface.");
+        if (size > MaxSize) throw new UnsupportedFormatException("Compressed surface exceeds the size limit.");
+    }
+
+    private static ReadOnlySpan<byte> Inflate(byte[] bytes)
+    {
+        using var input = new MemoryStream(bytes, writable: false);
         using var zlib = new ZLibStream(input, CompressionMode.Decompress);
         using var output = new MemoryStream();
         Span<byte> buffer = stackalloc byte[4096];
@@ -81,14 +93,20 @@ public static class CollisionSurfaceParser
         }
         // As for compressed meshes, check the final Adler-32 explicitly. ZLibStream
         // can return all geometry bytes even when its trailer was truncated.
-        byte[] data = output.ToArray();
+        ReadOnlySpan<byte> data = output.GetBuffer().AsSpan(0, (int)output.Length);
         uint low = 1, high = 0;
-        foreach (byte value in data)
+        // At most 4096 bytes between reductions keeps both sums within uint even for all 0xff.
+        for (int offset = 0; offset < data.Length; offset += 4096)
         {
-            low = (low + value) % 65521;
-            high = (high + low) % 65521;
+            foreach (byte value in data.Slice(offset, Math.Min(4096, data.Length - offset)))
+            {
+                low += value;
+                high += low;
+            }
+            low %= 65521;
+            high %= 65521;
         }
-        if (input.Position != bytes.Length || BinaryPrimitives.ReadUInt32BigEndian(bytes[^4..]) != ((high << 16) | low))
+        if (input.Position != bytes.Length || BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(bytes.Length - 4)) != ((high << 16) | low))
             throw new MalformedDataException("Compressed surface does not end at its stored length.");
         return data;
     }

@@ -17,15 +17,19 @@ namespace OpenPathologic.Godot;
 /// <paramref name="RenderScale"/> it is ours: the original only turns the shadows on or off. <see cref="VideoQuality"/> says what each level is.</param>
 /// <param name="Grass">Never off.</param>
 /// <param name="RenderScale">The share of the picture's size the scene is drawn at, in percent. The windows and texts stay sharp.</param>
+/// <param name="Upscaling">Ours. FSR 2 takes the place of <paramref name="Msaa"/> and <paramref name="Fxaa"/>.</param>
 /// <param name="FrameLimit">The most frames in a second, 0 for no limit of ours. Ours: the vertical sync alone follows the screen, up to 144 or more.</param>
+/// <param name="White">How bright white is drawn, 1 for as bright as the screen gives. Ours.</param>
+/// <param name="AskedBrightness">Whether the player has seen the <see cref="BrightnessPage"/> of the first start.</param>
 /// <param name="GamepadPointer">How fast the gamepad moves the pointer over the windows.</param>
 internal sealed record SettingValues(float Gamma = 1, float Fov = 80, bool VSync = true, QualityLevel SunShadows = QualityLevel.High, bool Fxaa = true,
     bool Ssao = true, bool Bloom = true, float Master = 1, float Music = 0.45f, float Voice = 0.6f, float Sounds = 0.6f,
     float MouseSensitivity = 1, bool InvertMouse = false, int Width = 1280, int Height = 720, string Keys = "", bool Hints = true, string SeenHints = "",
     int Anisotropy = 16, bool Fullscreen = false, float GamepadSensitivity = 1, float GamepadPointer = 1, bool InvertGamepad = false, bool GamepadRumble = true,
-    bool Dof = true, bool MotionBlur = false, int Msaa = 4, QualityLevel LampShadows = QualityLevel.High, QualityLevel Grass = QualityLevel.High, int RenderScale = 100, int FrameLimit = 0)
+    bool Dof = true, bool MotionBlur = false, int Msaa = 4, QualityLevel LampShadows = QualityLevel.High, QualityLevel Grass = QualityLevel.High, int RenderScale = 100, int FrameLimit = 0,
+    Upscaling Upscaling = Upscaling.Plain, float White = 1, bool AskedBrightness = false)
 {
-    internal const float MinGamma = 0.5f, GammaRange = 0.75f, MinFov = 70, FovRange = 40, MinSensitivity = 0.1f, SensitivityRange = 4.9f;
+    internal const float MinGamma = 0.5f, GammaRange = 0.75f, MinWhite = 0.5f, MinFov = 70, FovRange = 40, MinSensitivity = 0.1f, SensitivityRange = 4.9f;
     internal static readonly IReadOnlyList<int> Anisotropies = [1, 2, 4, 8, 16], Smoothings = [1, 2, 4, 8], FrameLimits = [0, 30, 60, 90, 120, 144];
     // The vertical angle fitted to Classic HD views (ENG-31) belongs to the original's default of 100.
     internal const float DefaultVerticalFov = 83.27f;
@@ -53,6 +57,8 @@ internal sealed partial class GameSettings : Node
     // IndoorDOF, OutdoorDOF and DialogDOF in the original's program: in focus up to the first, all blurred from the second. The amounts are ours.
     internal const float FarFocusMeters = 23, FarBlurMeters = 35, TalkFocusMeters = 1.1f, TalkBlurMeters = 1.5f;
     internal const float FarBlur = 0.02f, TalkBlur = 0.06f;
+    // Tuned (ENG-165): 0 is the sharpest and 2 the softest. With the default of 0.2 a walk through the town flickered more than in the high quality.
+    private const float FsrSoftness = 0.6f;
     private readonly string _path;
     private MotionBlur? _motionBlur;
 
@@ -131,7 +137,9 @@ internal sealed partial class GameSettings : Node
         DisplayServer.WindowSetVsyncMode(values.VSync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = values.FrameLimit;
         Viewport root = GetTree().Root;
-        root.ScreenSpaceAA = values.Fxaa ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
+        // FSR 2 smooths the edges itself, and the engine does not let it work with MSAA.
+        bool isFsr2 = values.Upscaling == Upscaling.Fsr2;
+        root.ScreenSpaceAA = values.Fxaa && !isFsr2 ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
         root.AnisotropicFilteringLevel = values.Anisotropy switch
         {
             >= 16 => Viewport.AnisotropicFiltering.Anisotropy16X,
@@ -140,7 +148,7 @@ internal sealed partial class GameSettings : Node
             >= 2 => Viewport.AnisotropicFiltering.Anisotropy2X,
             _ => Viewport.AnisotropicFiltering.Disabled
         };
-        root.Msaa3D = values.Msaa switch
+        root.Msaa3D = (isFsr2 ? 1 : values.Msaa) switch
         {
             >= 8 => Viewport.Msaa.Msaa8X,
             >= 4 => Viewport.Msaa.Msaa4X,
@@ -149,8 +157,23 @@ internal sealed partial class GameSettings : Node
         };
         VideoQuality.FitShadowMaps(root, values.SunShadows, values.LampShadows);
         root.Scaling3DScale = DrawnShare(values);
+        root.FsrSharpness = FsrSoftness;
+        root.Scaling3DMode = values.Upscaling switch
+        {
+            Upscaling.Fsr2 => Viewport.Scaling3DModeEnum.Fsr2,
+            Upscaling.Fsr1 when root.Scaling3DScale < 1 => Viewport.Scaling3DModeEnum.Fsr,
+            _ => Viewport.Scaling3DModeEnum.Bilinear
+        };
         if (resized) Resize(new Vector2I(values.Width, values.Height), values.Fullscreen);
         foreach (Node node in root.FindChildren("*", owned: false)) Fit(node);
+    }
+
+    /// <summary>Uses a brightness now, without writing it. Nothing else is touched, so that a bar can be dragged with the street behind it.</summary>
+    internal void Brighten(float gamma, float white)
+    {
+        if (Values.Gamma == gamma && Values.White == white) return;
+        Values = Values with { Gamma = gamma, White = white };
+        foreach (Node node in GetTree().Root.FindChildren("*", nameof(WorldEnvironment), owned: false)) Fit(node);
     }
 
     /// <summary>Whether a hint has to be shown still.</summary>
@@ -219,12 +242,13 @@ internal sealed partial class GameSettings : Node
         }
         environment.GlowEnabled = Values.Bloom && environment.GetMeta(BloomMeta).AsBool();
         environment.SsaoEnabled = Values.Ssao && environment.GetMeta(SsaoMeta).AsBool();
-        if (Values.Gamma == 1 && environment.AdjustmentColorCorrection == null) return;
+        bool isPlain = Values is { Gamma: 1, White: 1 };
+        if (isPlain && environment.AdjustmentColorCorrection == null) return;
         environment.AdjustmentEnabled = true;
-        environment.AdjustmentColorCorrection = Values.Gamma == 1 ? null : GammaCurve(Values.Gamma);
+        environment.AdjustmentColorCorrection = isPlain ? null : Curve(Values.Gamma, Values.White);
     }
 
-    private static GradientTexture1D GammaCurve(float gamma)
+    private static GradientTexture1D Curve(float gamma, float white)
     {
         const int points = 33;
         float[] offsets = new float[points];
@@ -232,7 +256,7 @@ internal sealed partial class GameSettings : Node
         for (int i = 0; i < points; i++)
         {
             offsets[i] = i / (points - 1f);
-            float value = MathF.Pow(offsets[i], 1 / gamma);
+            float value = white * MathF.Pow(offsets[i], 1 / gamma);
             colors[i] = new Color(value, value, value);
         }
         return new GradientTexture1D { Gradient = new Gradient { Offsets = offsets, Colors = colors }, Width = 256 };
@@ -295,7 +319,10 @@ internal sealed partial class GameSettings : Node
         // Before there was a choice, the size of the screen meant the whole screen.
         Vector2I screen = DisplayServer.ScreenGetSize();
         bool fills = file.HasSectionKey(Section, "width") && (width >= screen.X || height >= screen.Y);
-        return new SettingValues(
+        // Before there was FSR 2, a box turned FSR 1 on.
+        Upscaling upscaling = file.GetValue(Section, "upscaling", "") is { VariantType: Variant.Type.String } way &&
+            Array.IndexOf(Enum.GetNames<Upscaling>(), way.AsString()) is >= 0 and var at ? (Upscaling)at : Flag("sharp", false) ? Upscaling.Fsr1 : known.Upscaling;
+        return VideoQuality.FitScale(new SettingValues(
             Number("gamma", known.Gamma, SettingValues.MinGamma, SettingValues.MinGamma + SettingValues.GammaRange),
             Number("fov", known.Fov, SettingValues.MinFov, SettingValues.MinFov + SettingValues.FovRange),
             Flag("vsync", known.VSync), Level("sun_shadows", shadows, QualityLevel.Off), Flag("fxaa", known.Fxaa), Flag("ssao", known.Ssao), Flag("bloom", known.Bloom),
@@ -314,7 +341,8 @@ internal sealed partial class GameSettings : Node
             Flag("dof", known.Dof), Flag("motion_blur", known.MotionBlur), SettingValues.Smoothings.Last(samples => samples <= Number("msaa", known.Msaa, 1, 8)),
             Level("lamp_shadows", shadows, QualityLevel.Off), Level("grass", known.Grass, QualityLevel.Low),
             VideoQuality.RenderScales.Last(scale => scale <= Number("render_scale", known.RenderScale, VideoQuality.RenderScales[0], 100)),
-            SettingValues.FrameLimits.Last(limit => limit <= Number("frame_limit", known.FrameLimit, 0, 144)));
+            SettingValues.FrameLimits.Last(limit => limit <= Number("frame_limit", known.FrameLimit, 0, 144)), upscaling,
+            Number("white", known.White, SettingValues.MinWhite, 1), Flag("asked_brightness", known.AskedBrightness)));
     }
 
     private static (string Key, Variant Value)[] Pairs(SettingValues v) =>
@@ -325,6 +353,7 @@ internal sealed partial class GameSettings : Node
         ("hints", v.Hints), ("seen_hints", v.SeenHints), ("anisotropy", v.Anisotropy), ("fullscreen", v.Fullscreen),
         ("gamepad", v.GamepadSensitivity), ("gamepad_pointer", v.GamepadPointer), ("invert_gamepad", v.InvertGamepad), ("gamepad_rumble", v.GamepadRumble),
         ("dof", v.Dof), ("motion_blur", v.MotionBlur), ("msaa", v.Msaa), ("lamp_shadows", v.LampShadows.ToString()),
-        ("grass", v.Grass.ToString()), ("render_scale", v.RenderScale), ("frame_limit", v.FrameLimit)
+        ("grass", v.Grass.ToString()), ("render_scale", v.RenderScale), ("frame_limit", v.FrameLimit), ("upscaling", v.Upscaling.ToString()),
+        ("white", v.White), ("asked_brightness", v.AskedBrightness)
     ];
 }

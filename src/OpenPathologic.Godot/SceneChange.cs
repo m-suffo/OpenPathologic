@@ -57,8 +57,8 @@ internal sealed class SceneChange
         };
     }
 
-    /// <summary>Takes the player to a placement. A house is built behind the loading picture. When it cannot be built, the player stays
-    /// where he was, the task fails and <see cref="IsChanging"/> is false again; after any other failure it stays true.</summary>
+    /// <summary>Takes the player to a placement. A house, or the town the first time, is built behind the loading picture. When it cannot be
+    /// built, the player stays where they were, the task fails and <see cref="IsChanging"/> is false again; after any other failure it stays true.</summary>
     internal Task<RoomPlayer> Start(PlayerPlacement placement)
     {
         if (IsChanging) throw new InvalidOperationException("Scene change already in progress.");
@@ -71,6 +71,11 @@ internal sealed class SceneChange
     internal void BeginTown(double milliseconds)
     {
         if (IsTown || _isTownReady) return;
+        TryBuild(() => StartTown(milliseconds));
+    }
+
+    private void StartTown(double milliseconds)
+    {
         bool hasRoom = HasRoomForStreets();
         var hero = _services.World?.Hero ?? Protagonist.Bachelor;
         if (hasRoom) ReadAmbience();
@@ -113,7 +118,45 @@ internal sealed class SceneChange
     /// <summary>Builds some of the town, for about this long, while the player is in a house: the first way out then waits less.</summary>
     internal void PrepareTown(double milliseconds)
     {
-        if (!IsChanging && !IsTown) _building?.Advance(milliseconds);
+        if (!IsChanging && !IsTown && _building is { } building) TryBuild(() => building.Advance(milliseconds));
+    }
+
+    // The player is in a house and has not asked for the town: damaged files must not stop the game there. The way out tries again and says so.
+    private void TryBuild(Action build)
+    {
+        try { build(); }
+        catch (Exception error) when (error is PathologicDataException or IOException or KeyNotFoundException or UnauthorizedAccessException)
+        {
+            GD.PrintErr($"The town could not be prepared: {error.Message}");
+            ForgetTown();
+        }
+    }
+
+    // Lets go of a town that could not be finished, so that the next way out starts it again.
+    private void ForgetTown()
+    {
+        _building?.Dispose();
+        _building = null;
+        Task.WhenAll(_plan ?? Task.CompletedTask, _ambience ?? Task.CompletedTask)
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult();
+        _plan = null;
+        _ambience = null;
+        _view.Collisions.Clear();
+        _town?.Free();
+        _town = null;
+    }
+
+    // Builds what is missing of the town and waits for all that is read for it, while the place the player is in is still whole.
+    private void FinishTown()
+    {
+        double start = LoadingScreen.Done;
+        (double fileSeconds, double meshSeconds, double skySeconds) = Building().Finish(part => LoadingScreen.Report(Mathf.Lerp(start, 0.9, part)));
+        TownUploaded = _building!.Uploaded;
+        TownLoadPhase?.Invoke("files", fileSeconds);
+        TownLoadPhase?.Invoke("meshes", meshSeconds);
+        TownLoadPhase?.Invoke("world", skySeconds);
+        _plan?.GetAwaiter().GetResult();
+        _ambience?.GetAwaiter().GetResult();
     }
 
     /// <summary>Whether <see cref="PrepareTown"/> has nothing left to do.</summary>
@@ -184,12 +227,16 @@ internal sealed class SceneChange
         LoadingScreen? loading = isBuilt ? null : await LoadingScreen.Show(_view, _directory);
         Node3D destination;
         RoomScriptServices.Bindings bindings;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        bool isFirstTown = scene == WorldStart.OutdoorScene && !_isTownReady;
         try
         {
             (destination, bindings) = Prepare(scene);
+            if (isFirstTown) FinishTown();
         }
         catch
         {
+            if (isFirstTown) ForgetTown();
             // Nothing of the place the player was in has been touched yet.
             loading?.QueueFree();
             Active.ProcessMode = Node.ProcessModeEnum.Inherit;
@@ -205,30 +252,22 @@ internal sealed class SceneChange
         _view.RemoveChild(Active);
         if (Active != _town && Active != _home) Active.Free();
         Active = destination;
-        var timer = System.Diagnostics.Stopwatch.StartNew();
+        long builtMilliseconds = timer.ElapsedMilliseconds;
         _view.AddChild(Active);
         // Fights, sight and the people of the street ask which scene the player is in. Eva's house has no interior events of its own.
         if (_services.World is { } world) world.PlayerScene = IsTown ? WorldStart.OutdoorScene : bindings.Room.Scene;
         // Most houses have nobody of the quests to move the world on: whoever waits for the player to be gone leaves now.
         if (!IsTown) _services.World?.Quests?.Advance(0);
         _player.Position = target.Origin;
-        long builtMilliseconds = 0;
         if (IsTown)
         {
             if (!_isTownReady)
             {
-                double start = LoadingScreen.Done;
-                (double fileSeconds, double meshSeconds, double skySeconds) = Building().Finish(part => LoadingScreen.Report(Mathf.Lerp(start, 0.9, part)));
-                TownUploaded = _building!.Uploaded;
-                TownLoadPhase?.Invoke("files", fileSeconds);
-                TownLoadPhase?.Invoke("meshes", meshSeconds);
-                TownLoadPhase?.Invoke("world", skySeconds);
-                builtMilliseconds = timer.ElapsedMilliseconds;
                 if (_services.World?.Quests is { } quests)
                     QuestActors.Show(Active, _directory, quests, _player, roomDialogue: bindings.Room.Dialogue, plan: _plan?.GetAwaiter().GetResult(),
-                        models: _building.TakeStreetModels(), arrival: target.Origin);
+                        models: _building!.TakeStreetModels(), arrival: target.Origin);
                 // Without quests the models stay with the building, which releases them.
-                _building.Dispose();
+                _building!.Dispose();
                 _building = null;
                 LoadingScreen.Report(0.95);
                 Active.AddChild(new PlayerTriggers(_view, _services, bindings, _player));

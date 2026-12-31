@@ -95,6 +95,54 @@ internal static class RoomGeometry
             [.. uvs.Select(uv => new Vector2(float.IsFinite(uv.X) ? uv.X : 0, float.IsFinite(uv.Y) ? uv.Y : 0))], [.. indices.Select(index => (int)index)]);
     }
 
+    /// <summary>The same surface with each vertex once: the files repeat many with the same place, normal and texture coordinates. Only exact
+    /// copies are joined and the triangles keep their order, so it draws the same. Without touching the engine, so any thread can do it.</summary>
+    internal static SurfaceArrays JoinCopies(SurfaceArrays source)
+    {
+        (Vector3[] vertices, Vector3[] normals, Vector2[] uvs, int[] indices) = source;
+        if (vertices.Length == 0) return source;
+        // Open addressing, at most half full, without an entry object for each of the five million vertices of the town.
+        int mask = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)vertices.Length * 2) - 1, count = 0;
+        int[] slots = new int[mask + 1], kept = new int[vertices.Length], places = new int[vertices.Length];
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            int slot = Hash(i) & mask;
+            while (slots[slot] != 0 && !IsCopy(kept[slots[slot] - 1], i)) slot = (slot + 1) & mask;
+            if (slots[slot] == 0)
+            {
+                kept[count++] = i;
+                slots[slot] = count;
+            }
+            places[i] = slots[slot] - 1;
+        }
+        if (count == vertices.Length) return source;
+        ReadOnlySpan<int> first = kept.AsSpan(0, count);
+        return new SurfaceArrays(Pick(vertices, first), Pick(normals, first), Pick(uvs, first), Array.ConvertAll(indices, index => places[index]));
+
+        // By bits: zero and minus zero are not the same normal to the packer of the engine.
+        int Hash(int i)
+        {
+            uint hash = Mix(Mix(Mix(17, vertices[i].X), vertices[i].Y), vertices[i].Z);
+            if (normals.Length > 0) hash = Mix(Mix(Mix(hash, normals[i].X), normals[i].Y), normals[i].Z);
+            if (uvs.Length > 0) hash = Mix(Mix(hash, uvs[i].X), uvs[i].Y);
+            return (int)(hash ^ (hash >> 15));
+        }
+
+        bool IsCopy(int a, int b) => IsSame(vertices[a].X, vertices[b].X) && IsSame(vertices[a].Y, vertices[b].Y) && IsSame(vertices[a].Z, vertices[b].Z) &&
+            (normals.Length == 0 || IsSame(normals[a].X, normals[b].X) && IsSame(normals[a].Y, normals[b].Y) && IsSame(normals[a].Z, normals[b].Z)) &&
+            (uvs.Length == 0 || IsSame(uvs[a].X, uvs[b].X) && IsSame(uvs[a].Y, uvs[b].Y));
+
+        static uint Mix(uint hash, float value) => (System.Numerics.BitOperations.RotateLeft(hash, 5) ^ BitConverter.SingleToUInt32Bits(value)) * 0x9E3779B1;
+        static bool IsSame(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
+        static T[] Pick<T>(T[] all, ReadOnlySpan<int> places)
+        {
+            if (all.Length == 0) return all;
+            var picked = new T[places.Length];
+            for (int i = 0; i < picked.Length; i++) picked[i] = all[places[i]];
+            return picked;
+        }
+    }
+
     /// <summary>Adds a surface from Godot's own arrays. By default GodotSharp 4.8 makes the empty blend shapes and levels of detail itself and does
     /// not keep them alive: a collection that another thread brings on could free them while the engine read them, and the game crashed
     /// (ENG-134).</summary>

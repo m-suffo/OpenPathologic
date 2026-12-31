@@ -82,6 +82,18 @@ internal static partial class SceneTests
             SceneActor actor = SceneActorParser.Parse(StaticActor(trailer: [0, 0, 1, 0, 0, 0, 7, 1, 0, 0, 0, 8, 5, 0, 0, 0]));
             Throws<MalformedDataException>(() => actor.ReadCollisionSurface(0));
         });
+        runner.Test("Surface checksum spans several blocks and a partial final block", () =>
+        {
+            const int triangleCount = 1800;
+            byte[] data = new byte[44 + triangleCount * 7];
+            SurfaceData().CopyTo(data, 0);
+            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(40), triangleCount);
+            for (int i = 0; i < triangleCount; i++) data[50 + i * 7] = (byte)(i % 256);
+            byte[] bytes = CompressSurface(data);
+            Check(CollisionSurfaceParser.Parse(bytes).Triangles.Count == triangleCount);
+            bytes[^1] ^= 1;
+            Throws<MalformedDataException>(() => CollisionSurfaceParser.Parse(bytes));
+        });
         runner.Test("Surface validates counts and exact inflated length", () =>
         {
             byte[] data = SurfaceData();
