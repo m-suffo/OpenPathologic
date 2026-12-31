@@ -291,7 +291,7 @@ public sealed partial class TownView : Node3D
         await CheckTrack(player, run);
     }
 
-    // Martin could not get up onto the railway by the warehouses: the sleepers start 0.5 m above the yard (a 47 degree bank under
+    // The player could not get up onto the railway by the warehouses: the sleepers start 0.5 m above the yard (a 47 degree bank under
     // them). Walk onto the track from both sides at two places clear of the parked wagons (railing segments, day-one town).
     private async Task CheckTrack(RoomPlayer player, bool run)
     {

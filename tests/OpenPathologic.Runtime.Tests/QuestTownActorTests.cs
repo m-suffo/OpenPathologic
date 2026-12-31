@@ -131,7 +131,7 @@ internal static class QuestTownActorTests
         if (quests.Find("mask") != both[0]) throw new InvalidOperationException("Find did not fall back to the older actor.");
     }
 
-    // Martin's playtest: the tutorial masks wait for handler 6 after their own cleanup. It is sent once when the player is in
+    // Seen in a playtest: the tutorial masks wait for handler 6 after their own cleanup. It is sent once when the player is in
     // another scene, not while the player is in the actor's scene, and again after a return.
     internal static void TutorialMasksUnload()
     {

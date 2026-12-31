@@ -27,8 +27,8 @@ internal sealed partial class NotebookTest : CanvasLayer
         new("Medium", VideoQuality.Presets[1].Set),
         new("Low", VideoQuality.Presets[2].Set),
         // For a laptop with a slow card (ENG-144).
-        new("medium_67", values => VideoQuality.Presets[1].Set(values) with { RenderScale = 67, Msaa = 1 }),
-        new("medium_67_plain", values => VideoQuality.Presets[1].Set(values) with { RenderScale = 67, Msaa = 1, Dof = false, Ssao = false }),
+        new("medium_67", values => VideoQuality.Presets[1].Set(values) with { Dof = true, Ssao = true, Upscaling = Upscaling.Plain }),
+        new("medium_67_plain", values => VideoQuality.Presets[1].Set(values) with { Upscaling = Upscaling.Plain }),
         new("low_85", values => VideoQuality.Presets[2].Set(values) with { RenderScale = 85 }),
         new("scale_75", values => values with { RenderScale = 75 }),
         new("scale_50", values => values with { RenderScale = 50 }),

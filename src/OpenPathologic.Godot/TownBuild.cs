@@ -121,7 +121,7 @@ internal sealed class TownBuild(Node3D parent, SceneDeclarations scene, string s
             $"terrain_triangles={_terrainTriangles} static_triangles={staticTriangles} solid_triangles={solidTriangles}");
         GD.Print($"tables={_tableCount} models={_models.Count} multimeshes={_batchCount} multimesh_instances={_instanceCount} " +
             $"instance_triangles={_instanceTriangles} triangles={solidTriangles + _instanceTriangles + _waterTriangles + _characterTriangles} " +
-            $"textures_loaded={meshes.TextureCount} textures_missing={meshes.MissingTextureCount} resource_bytes={meshes.LoadedBytes}");
+            $"textures_loaded={meshes.TextureCount} textures_missing={meshes.MissingTextureCount} shared_meshes={meshes.SharedMeshCount} resource_bytes={meshes.LoadedBytes}");
         if (meshes.MissingTextureCount != 0) throw new KeyNotFoundException("Missing town textures.");
     }
 
@@ -179,8 +179,9 @@ internal sealed class TownBuild(Node3D parent, SceneDeclarations scene, string s
     private int AddSolid(string name, SceneActorDeclaration? declaration, string? entrance = null, bool isTrack = false)
     {
         SceneActor? actor = declaration?.Actor;
-        ArrayMesh mesh = meshes.LoadMesh(name, out int triangles, declaration: declaration);
-        var instance = new MeshInstance3D { Mesh = mesh };
+        // What the player uses, and what collides with its own mesh, keeps it in the coordinates of the world.
+        MeshInstance3D instance = meshes.LoadSolid(name, out int triangles, declaration, canShare: entrance == null && actor is { CollisionSurfaceCount: > 0 });
+        var mesh = (ArrayMesh)instance.Mesh;
         if (TownBuilder.IsStreetLamp(declaration))
         {
             // Its own light would otherwise project the lamp head and pole over the street (TownEnvironment).
@@ -258,7 +259,7 @@ internal sealed class TownBuild(Node3D parent, SceneDeclarations scene, string s
                 throw new UnsupportedFormatException("Too many town batches.", table.Entry.Path, table.Entry.Offset);
             if (!_models.TryGetValue(key, out var model))
             {
-                ArrayMesh mesh = meshes.LoadMesh(key, out int triangles, isGroundCover: true);
+                ArrayMesh mesh = meshes.LoadPlant(key, out int triangles);
                 model = (mesh, triangles);
                 _models.Add(key, model);
             }

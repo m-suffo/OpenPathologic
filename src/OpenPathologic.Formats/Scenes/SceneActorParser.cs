@@ -48,7 +48,7 @@ public sealed record SceneActor(uint RecordType, Vector3 Center, string? Geometr
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, CollisionSurfaceCount);
-        return CollisionSurfaceParser.Parse(CollisionBlocks[index]);
+        return CollisionSurfaceParser.ParseBlock(CollisionBlocks[index]);
     }
 
     /// <summary>Affine and scalar of types 5 and 17, absent on characters with an integrated head.</summary>

@@ -176,7 +176,7 @@ internal static class TownQuestsCheck
             }
         }
 
-        // Martin's playtest: the two masks at Eva's gate (scene actors tutorial_mask1/2) ignored E and never left. They are quest
+        // Seen in a playtest: the two masks at Eva's gate (scene actors tutorial_mask1/2) ignored E and never left. They are quest
         // actors now. Each is used through the real camera ray; their script then sends itself "cleanup", which removes them
         // once the player is out of the town (IsLoaded false), as for Morlok and the worker.
         QuestActor[] gate = [quests.Find("pers_birdmask")!, quests.Find("pers_whitemask")!];
@@ -835,7 +835,7 @@ internal static class TownQuestsCheck
             SceneActor post = Record("blockpost01");
             Vector3 center = RoomGeometry.PositionMeters(post.Center);
             bool visible = town.GetChildren().OfType<MeshInstance3D>().Any(mesh =>
-                mesh.IsVisibleInTree() && mesh.GetAabb().GetCenter().DistanceTo(center) < 0.1f);
+                mesh.IsVisibleInTree() && (mesh.Transform * mesh.GetAabb()).GetCenter().DistanceTo(center) < 0.1f);
             collisions.Update(town, center);
             await Physics();
             await Physics();

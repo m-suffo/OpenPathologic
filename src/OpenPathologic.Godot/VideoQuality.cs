@@ -5,6 +5,10 @@ namespace OpenPathologic.Godot;
 /// <summary>How well one part of the picture is drawn. High is how the game has always looked.</summary>
 internal enum QualityLevel { Off, Low, Medium, High }
 
+/// <summary>How a scene drawn smaller than the screen is enlarged: with a plain filter; with FSR 1, which keeps its edges; or with FSR 2, which
+/// joins several frames and smooths the edges itself, also at full size. FSR 2 costs more and smears the near grass a little (ENG-177).</summary>
+internal enum Upscaling { Plain, Fsr1, Fsr2 }
+
 /// <summary>How the low plants of the town are thinned. Distances are in metres from the eye; between each pair every plant has its own.</summary>
 /// <param name="Share">The share of them that is drawn, evenly spread.</param>
 /// <param name="ThinsFrom">Where the first ones go.</param>
@@ -19,6 +23,17 @@ internal static class VideoQuality
 {
     /// <summary>The share of the picture's size the scene is drawn at, in percent.</summary>
     internal static readonly IReadOnlyList<int> RenderScales = [50, 67, 75, 85, 100];
+
+    // With less, FSR 2 smears the grass near the eye.
+    private const int LeastFsrScale = 67;
+
+    /// <summary>The render scales there are with a way of enlarging.</summary>
+    internal static IReadOnlyList<int> ScalesOf(Upscaling upscaling) =>
+        upscaling == Upscaling.Plain ? RenderScales : [.. RenderScales.Where(scale => scale >= LeastFsrScale)];
+
+    /// <summary>The values with a render scale that its way of enlarging has.</summary>
+    internal static SettingValues FitScale(SettingValues values) =>
+        ScalesOf(values.Upscaling).Contains(values.RenderScale) ? values : values with { RenderScale = LeastFsrScale };
 
     /// <summary>The shadows of the sun and the moon.</summary>
     /// <param name="AtlasSize">The side of the shadow map, in texels: each split has a part of it.</param>
@@ -73,17 +88,17 @@ internal static class VideoQuality
         ("High", v => v with
         {
             RenderScale = 100, SunShadows = QualityLevel.High, LampShadows = QualityLevel.High, Grass = QualityLevel.High,
-            Msaa = 4, Anisotropy = 16, Fxaa = true, Ssao = true, Bloom = true, Dof = true, MotionBlur = false
+            Msaa = 4, Anisotropy = 16, Fxaa = true, Ssao = true, Bloom = true, Dof = true, MotionBlur = false, Upscaling = Upscaling.Plain
         }),
         ("Medium", v => v with
         {
-            RenderScale = 85, SunShadows = QualityLevel.Medium, LampShadows = QualityLevel.Medium, Grass = QualityLevel.Medium,
-            Msaa = 2, Anisotropy = 8, Fxaa = true, Ssao = true, Bloom = true, Dof = true, MotionBlur = false
+            RenderScale = 67, SunShadows = QualityLevel.Medium, LampShadows = QualityLevel.Medium, Grass = QualityLevel.Medium,
+            Msaa = 1, Anisotropy = 8, Fxaa = true, Ssao = false, Bloom = true, Dof = false, MotionBlur = false, Upscaling = Upscaling.Fsr1
         }),
         ("Low", v => v with
         {
             RenderScale = 67, SunShadows = QualityLevel.Low, LampShadows = QualityLevel.Low, Grass = QualityLevel.Low,
-            Msaa = 1, Anisotropy = 4, Fxaa = true, Ssao = false, Bloom = false, Dof = false, MotionBlur = false
+            Msaa = 1, Anisotropy = 4, Fxaa = true, Ssao = false, Bloom = false, Dof = false, MotionBlur = false, Upscaling = Upscaling.Plain
         })
     ];
 
@@ -106,7 +121,25 @@ internal static class VideoQuality
             RenderingServer.DirectionalSoftShadowFilterSetQuality(suns.Filter);
         }
         root.PositionalShadowAtlasSize = Lamps.TryGetValue(lamps, out LampShadows? lit) ? lit.AtlasSize : 0;
+        ShareShadowMap(root, root.GetTree().GetFirstNodeInGroup(TownEnvironment.GroupName) is { } town && town.GetViewport() == root);
     }
+
+    /// <summary>Shares the shadow map of the lamps. Godot starts with 4 large places, and every lamp of the street wants one: a lamp left without
+    /// it is drawn again in every frame from the first change near it on, for ever (ENG-179). In the street all the places are the same, for 32
+    /// lamps; at most 15 are seen at once. A house has few lamps and keeps the large ones, and so does the small map of the low level.</summary>
+    internal static void ShareShadowMap(Viewport root, bool isStreet)
+    {
+        bool isEven = isStreet && root.PositionalShadowAtlasSize >= Lamps[QualityLevel.High].AtlasSize;
+        for (int i = 0; i < RoomShares.Length; i++)
+            root.SetPositionalShadowAtlasQuadrantSubdiv(i, isEven ? Viewport.PositionalShadowAtlasQuadrantSubdiv.Subdiv16 : RoomShares[i]);
+    }
+
+    // What Godot starts with: how many places each quarter of the map has. A lamp takes two.
+    private static readonly Viewport.PositionalShadowAtlasQuadrantSubdiv[] RoomShares =
+    [
+        Viewport.PositionalShadowAtlasQuadrantSubdiv.Subdiv4, Viewport.PositionalShadowAtlasQuadrantSubdiv.Subdiv4,
+        Viewport.PositionalShadowAtlasQuadrantSubdiv.Subdiv16, Viewport.PositionalShadowAtlasQuadrantSubdiv.Subdiv64
+    ];
 
     /// <summary>Gives the sun or the moon of the town its shadows.</summary>
     internal static void FitSun(DirectionalLight3D sun, QualityLevel level)

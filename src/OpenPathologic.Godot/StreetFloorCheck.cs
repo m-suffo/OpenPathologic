@@ -101,7 +101,7 @@ internal static class StreetFloorCheck
                     continue;
                 }
                 if (!node.Visible) continue;
-                Vector3[] faces = node.Mesh.GetFaces();
+                Vector3[] faces = node.Transform * node.Mesh.GetFaces();
                 int step = Math.Max(1, faces.Length / 3 / 60) * 3;
                 for (int i = 0; i < faces.Length; i += step)
                 {
@@ -229,7 +229,7 @@ internal static class StreetFloorCheck
 
         static IEnumerable<Vector3> Flat(MeshInstance3D node)
         {
-            Vector3[] faces = node.Mesh.GetFaces();
+            Vector3[] faces = node.Transform * node.Mesh.GetFaces();
             for (int i = 0; i < faces.Length; i += 3)
             {
                 Vector3 normal = (faces[i + 1] - faces[i]).Cross(faces[i + 2] - faces[i]);

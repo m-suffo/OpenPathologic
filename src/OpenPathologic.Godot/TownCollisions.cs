@@ -50,6 +50,14 @@ internal sealed class TownCollisions
         SurfaceTriangleCount += surface.Triangles.Count;
     }
 
+    /// <summary>Forgets a town that could not be built. Its bodies go with its nodes.</summary>
+    internal void Clear()
+    {
+        _solids.Clear();
+        _lastPosition = null;
+        _surfaceElements = ActiveCount = CreatedCount = SurfaceCount = SurfaceTriangleCount = 0;
+    }
+
     internal void Update(Node3D parent, Vector3 position)
     {
         // At walking speed even a full step between scans leaves 12 m

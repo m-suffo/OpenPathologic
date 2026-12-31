@@ -8,7 +8,7 @@ namespace OpenPathologic.Godot;
 /// "Cancel" takes everything back, as in <c>ui_options.bin</c>. Not thread-safe.</summary>
 internal sealed partial class SettingsWindow : Control
 {
-    internal const string Preset = "preset", FrameLimit = "frame_limit", RenderScale = "render_scale", SunShadows = "sun_shadows", LampShadows = "lamp_shadows", Grass = "grass", More = "more", Quality = "quality";
+    internal const string Preset = "preset", FrameLimit = "frame_limit", RenderScale = "render_scale", SunShadows = "sun_shadows", LampShadows = "lamp_shadows", Grass = "grass", More = "more", Quality = "quality", Enlarging = "upscaling", Brightness = "brightness";
     private const string Video = "video", Audio = "audio", Controls = "controls", KeyScroll = "scrollbar", Hints = "hints", Fullscreen = "fullscreen", Smoothing = "msaa", Anisotropy = "anisotropic_scrollbar";
     // ui_options_page_*.bin: texts start at 15 and values end at 305 of a page 332 wide.
     private const float TextX = 15, ValueEnd = 305;
@@ -48,6 +48,9 @@ internal sealed partial class SettingsWindow : Control
 
     /// <summary>The page on screen: <c>video</c>, <c>audio</c>, <c>controls</c> or <c>quality</c>, our second page of the video one.</summary>
     internal string Page { get; private set; } = "";
+
+    /// <summary>The page that fits the picture to the screen, while it covers this window.</summary>
+    internal BrightnessPage? BrightnessPage { get; private set; }
 
     /// <summary>The parts of the page on screen. The quality page only has lines.</summary>
     internal UiForm Parts => _page!;
@@ -214,17 +217,33 @@ internal sealed partial class SettingsWindow : Control
         AddChild(_text);
         int row = 0;
         AddPreset(_text, NextY());
+        AddSwitch(_text, Brightness, "Brightness", NextY(), () => "Adjust", OpenBrightness);
         Line(RenderScale, "Render scale", () => $"{_settings.Values.RenderScale}%");
+        Line(Enlarging, "Upscaling (FSR)", () => _settings.Values.Upscaling switch { Upscaling.Fsr1 => "FSR 1", Upscaling.Fsr2 => "FSR 2", _ => Text(Off) });
         Line(SunShadows, "Sun and moon shadows", () => Level(_settings.Values.SunShadows));
         Line(LampShadows, "Lamp shadows", () => Level(_settings.Values.LampShadows));
         Line(Grass, "Grass", () => Level(_settings.Values.Grass));
-        Line(Smoothing, "Edge smoothing (MSAA)", () => _settings.Values.Msaa == 1 ? Text(Off) : $"{_settings.Values.Msaa}x");
+        Line(Smoothing, "Edge smoothing (MSAA)", () => _settings.Values.Upscaling == Upscaling.Fsr2 ? "FSR 2" : _settings.Values.Msaa == 1 ? Text(Off) : $"{_settings.Values.Msaa}x");
         Line(FrameLimit, "Frame rate limit", () => _settings.Values.FrameLimit == 0 ? Text(Off) : $"{_settings.Values.FrameLimit}");
         AddSwitch(_text, More, "Other video options", MoreY, () => "Back", () => Press(Video));
 
         float NextY() => QualityY + QualityRow * row++;
         void Line(string name, string title, Func<string> show) => AddSwitch(_text, name, title, NextY(), show, () => Next(name));
         string Level(QualityLevel level) => level == QualityLevel.Off ? Text(Off) : level.ToString();
+    }
+
+    /// <summary>Covers the window with the brightness page, as a click on its line does. "Apply" and "Cancel" count for its changes too.</summary>
+    internal void OpenBrightness()
+    {
+        if (BrightnessPage != null) return;
+        var page = new BrightnessPage(_art, _settings);
+        page.Closed += () =>
+        {
+            BrightnessPage = null;
+            page.QueueFree();
+        };
+        BrightnessPage = page;
+        AddChild(page);
     }
 
     private void AddPreset(Control text, float y) => AddSwitch(text, Preset, "Quality preset", y, () => VideoQuality.PresetOf(_settings.Values), () => Next(Preset));
@@ -236,10 +255,13 @@ internal sealed partial class SettingsWindow : Control
         Change(name switch
         {
             Preset => VideoQuality.NextPreset(now),
-            RenderScale => now with { RenderScale = After(VideoQuality.RenderScales, now.RenderScale, -1) },
+            RenderScale => now with { RenderScale = After(VideoQuality.ScalesOf(now.Upscaling), now.RenderScale, -1) },
+            Enlarging => VideoQuality.FitScale(now with { Upscaling = (Upscaling)(((int)now.Upscaling + 1) % Enum.GetValues<Upscaling>().Length) }),
             SunShadows => now with { SunShadows = Lower(now.SunShadows, QualityLevel.Off) },
             LampShadows => now with { LampShadows = Lower(now.LampShadows, QualityLevel.Off) },
             Grass => now with { Grass = Lower(now.Grass, QualityLevel.Low) },
+            // FSR 2 does it: the line says so and waits.
+            Smoothing when now.Upscaling == Upscaling.Fsr2 => now,
             Smoothing => now with { Msaa = After(SettingValues.Smoothings, now.Msaa, 1) },
             FrameLimit => now with { FrameLimit = After(SettingValues.FrameLimits, now.FrameLimit, 1) },
             _ => throw new ArgumentException("The settings have no such line.", nameof(name))

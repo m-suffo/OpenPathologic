@@ -95,6 +95,19 @@ public sealed partial class RoomView
         GetTree().ReloadCurrentScene();
     }
 
+    /// <summary>What the main menu says after a game that could not go on.</summary>
+    internal const string StoppedNotice = "The game had to stop because of an error. Your saved games are still there.";
+    private static bool _hasStopped;
+    private bool _isPastMenu;
+
+    // Not the save that was being loaded: it would fail again without asking.
+    private void ReturnToMenu()
+    {
+        (_loadPath, _startsNewGame, _hasStopped) = (null, false, true);
+        GetTree().Paused = false;
+        GetTree().ReloadCurrentScene();
+    }
+
     // The main menu before the first game, and the introduction before a new one. A load asked for from inside a game skips
     // the menu, and a new game goes on from its "New game".
     internal async Task ShowMenu(string directory)
@@ -119,6 +132,9 @@ public sealed partial class RoomView
         menu.Quitting += () => GetTree().Quit();
         menu.BeforeChoice = () => ShowHall(menu, directory);
         menu.Open();
+        if (_hasStopped) menu.Notify(StoppedNotice);
+        else if (!startsNewGame && GameSettings.Of(GetTree()) is { } settings) menu.AskBrightness(settings);
+        _hasStopped = false;
         if (startsNewGame) menu.Press("newgame");
         _loadPath = await choice.Task;
         if (_loadPath == null)

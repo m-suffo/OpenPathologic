@@ -37,9 +37,7 @@ public sealed partial class RoomView : Node3D
         }
         catch (Exception exception)
         {
-            SetProcess(false);
-            GD.PrintErr(JsonSerializer.Serialize(exception.Message));
-            GetTree().Quit(1);
+            GiveUp(exception.Message, 1);
         }
     }
 
@@ -133,18 +131,35 @@ public sealed partial class RoomView : Node3D
     private async Task Observe(Task<RoomPlayer> change)
     {
         try { await change; }
-        // A house that cannot be built leaves the player where he was, and the game goes on.
+        // A house or a town that cannot be built leaves the player where they were, and the game goes on.
         catch (Exception exception) when (_change?.IsChanging == false && exception is PathologicDataException or IOException or KeyNotFoundException or UnauthorizedAccessException)
         {
             _services!.Log($"Blocked entrance: {exception.Message}");
+            _playerSession?.Hud.ShowUpdate(BlockedNotice);
         }
         catch (Exception exception)
         {
-            GD.PrintErr(JsonSerializer.Serialize(exception.Message));
-            GetTree().Quit(1);
+            GiveUp(exception.Message, 1);
         }
     }
+
+    internal const string BlockedNotice = "That place could not be loaded.";
 #endif
+
+    // A game that cannot go on. The player gets the main menu, which says so; a check, or a menu that fails itself, ends the program.
+    private void GiveUp(string message, int code)
+    {
+        SetProcess(false);
+        GD.PrintErr(JsonSerializer.Serialize(message));
+#if IMPORTED_SCENE
+        if (_isPastMenu)
+        {
+            ReturnToMenu();
+            return;
+        }
+#endif
+        GetTree().Quit(code);
+    }
 
     /// <summary>Saves what is on screen, as the original's F12 does, in its own folder beside the settings. The path, or null.</summary>
     internal string? TakeScreenshot()
@@ -252,6 +267,7 @@ public sealed partial class RoomView : Node3D
             if (args is ["play" or "room", var data])
             {
                 await ShowMenu(data);
+                _isPastMenu = true;
                 _loading = await LoadingScreen.Show(this, data);
                 args = ["room", data];
             }
@@ -505,8 +521,7 @@ public sealed partial class RoomView : Node3D
                 if (error.ResourcePath != null) message += $" path={error.ResourcePath}";
                 if (error.Offset.HasValue) message += $" offset={error.Offset}";
             }
-            GD.PrintErr(JsonSerializer.Serialize(message));
-            GetTree().Quit(code);
+            GiveUp(message, code);
         }
     }
 

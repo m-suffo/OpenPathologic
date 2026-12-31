@@ -163,14 +163,12 @@ internal sealed partial class TownSubsetView : Node3D
     private TownSubsets? _applied;
     private StandardMaterial3D? _litCurtain;
 
-    internal void Add(SceneActorDeclaration actor, MeshGroup group, RoomGeometry.SurfaceArrays arrays, StandardMaterial3D material)
+    internal MeshInstance3D Add(SceneActorDeclaration actor, MeshGroup group, ArrayMesh mesh, Transform3D place, int triangles, StandardMaterial3D material)
     {
-        var mesh = new ArrayMesh();
-        RoomGeometry.AddSurface(mesh, arrays, material);
-        var node = new MeshInstance3D { Mesh = mesh };
+        var node = new MeshInstance3D { Mesh = mesh, Transform = place };
         AddChild(node);
         Surfaces.Add(new Surface(actor.Name, actor.GroupId, group.GroupId, group.TextureName, node));
-        TriangleCount += arrays.Indices.Length / 3;
+        TriangleCount += triangles;
         if (group.GroupId == 100 && _litCurtain == null)
         {
             // A lit curtain shows its own texture at full brightness. Adding a white emission of the texture on top of the
@@ -180,6 +178,7 @@ internal sealed partial class TownSubsetView : Node3D
             // Tuned: 1.35x puts the lit window over the glow threshold (1.0) so it gets a soft halo, without whitening it.
             _litCurtain.AlbedoColor = new Color(1.35f, 1.35f, 1.35f);
         }
+        return node;
     }
 
     internal void Bind(IReadOnlyDictionary<string, object?>? variables)
