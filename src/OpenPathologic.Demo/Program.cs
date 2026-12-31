@@ -51,7 +51,8 @@ void Start(string[] options)
     using FileStream turn = TakeTurn(Path.Combine(home, "lock"));
 
     string carried = Path.Combine(package, "data");
-    if (Directory.Exists(carried))
+    // Only the package with data has the scripts already made. In any other one, a "data" beside it is the player's own game.
+    if (Directory.Exists(carried) && GameImport.HasScripts(Path.Combine(package, "game")))
     {
         IReadOnlyList<string> missing = GameFolder.Missing(carried);
         if (missing.Count > 0) throw new DemoException($"A esta demo le falta {string.Join(", ", missing)}. Descomprimí el zip entero otra vez.");
@@ -94,7 +95,7 @@ string FindGame(string? given, string choice, bool ask)
     if (!ask)
     {
         string? known = File.Exists(choice) ? GameFolder.DataFolder(File.ReadAllText(choice)) : null;
-        if ((known ?? GameFolder.Installed().FirstOrDefault()) is { } found) return found;
+        if ((known ?? GameFolder.Around(AppContext.BaseDirectory) ?? GameFolder.Installed().FirstOrDefault()) is { } found) return found;
         Console.WriteLine("No encontré Pathologic Classic HD instalado con GOG ni con Steam.");
     }
     while (true)

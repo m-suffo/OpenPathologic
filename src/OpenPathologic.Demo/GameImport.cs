@@ -20,8 +20,12 @@ internal sealed class GameImport(string package, string home)
     // Where a Godot project keeps its built assemblies.
     private static string Assemblies(string project) => Path.Combine(project, ".godot", "mono", "temp", "bin", "Debug");
 
-    /// <summary>Whether the import of this version of the package and of these scripts is whole.</summary>
-    internal bool IsReady(string fingerprint) => File.Exists(Mark) && File.ReadAllText(Mark) == Expected(fingerprint);
+    /// <summary>Whether <paramref name="project"/> has the compiled scripts of the original, without which no world loads.</summary>
+    internal static bool HasScripts(string project) => File.Exists(Path.Combine(Assemblies(project), AssemblyName));
+
+    /// <summary>Whether the import of this version of the package and of these scripts is whole. The scripts are looked for too: an
+    /// antivirus may take them away after the mark was written.</summary>
+    internal bool IsReady(string fingerprint) => HasScripts(Game) && File.Exists(Mark) && File.ReadAllText(Mark) == Expected(fingerprint);
 
     /// <summary>Imports and compiles. <paramref name="report"/> gets each step as it starts, or its text again as it goes on.</summary>
     internal void Run(string data, string fingerprint, Action<string> report)
@@ -41,6 +45,9 @@ internal sealed class GameImport(string package, string home)
         const string compiling = "3/3 Compilando los guiones (suele tardar cerca de un minuto)";
         report(compiling);
         Compile(work, seconds => report($"{compiling}: {seconds} s"));
+
+        if (!HasScripts(Game))
+            throw new DemoException($"Los guiones se compilaron, pero {AssemblyName} desapareció. Puede haberlo borrado el antivirus: fijate en su historial y probá de nuevo.");
 
         // They hold the text of the original and are not needed any more.
         Directory.Delete(work, recursive: true);
