@@ -54,7 +54,6 @@ def build(sources, dotnet):
 def assemble(sources, package, dotnet, godot):
     copy(sources / 'publish', package, 'OpenPathologic.exe', 'OpenPathologic.dll', 'OpenPathologic.*.json')
     copy(sources / 'publish', package, 'scripts.txt')
-    copy(ROOT / 'tools/demo', package, 'LEEME.txt')
     copy(sources / 'src/OpenPathologic.Cli/bin/Debug/net10.0', package / 'importer', 'OpenPathologic.*.dll', 'OpenPathologic.*.json')
     sdk = max((dotnet / 'sdk').iterdir(), key=lambda path: path.stat().st_mtime)
     copy(sdk / 'Roslyn/bincore', package / 'compiler', 'csc.dll', 'csc.*.json', 'Microsoft.CodeAnalysis.dll', 'Microsoft.CodeAnalysis.CSharp.dll')
@@ -76,13 +75,27 @@ def assemble(sources, package, dotnet, godot):
 
 
 def licences(package, dotnet, godot):
-    folder = package / 'licencias'
+    folder = package / 'licences'
     folder.mkdir()
-    shutil.copy2(dotnet / 'LICENSE.txt', folder / 'dotnet-y-compilador.txt')
-    shutil.copy2(dotnet / 'ThirdPartyNotices.txt', folder / 'dotnet-terceros.txt')
-    run([godot, '--headless', '--path', ROOT / 'tools/demo', '--script', ROOT / 'tools/demo/godot_licences.gd', '--', folder / 'godot-y-terceros.txt'],
+    shutil.copy2(dotnet / 'LICENSE.txt', folder / 'dotnet-and-compiler.txt')
+    shutil.copy2(dotnet / 'ThirdPartyNotices.txt', folder / 'dotnet-third-parties.txt')
+    run([godot, '--headless', '--path', ROOT / 'tools/demo', '--script', ROOT / 'tools/demo/godot_licences.gd', '--', folder / 'godot-and-third-parties.txt'],
         # Without a .NET it finds, this Godot opens a dialog and waits.
         env=os.environ | {'DOTNET_ROOT': str(dotnet)}, timeout=60)
+
+
+def tidy(package, host):
+    """Leave in sight only the program and the text to read; all the rest goes to "files", where that program looks for it."""
+    files = package.with_name('files')
+    if files.exists():
+        shutil.rmtree(files)
+    package.rename(files)
+    package.mkdir()
+    files.rename(package / 'files')
+    (package / 'files/OpenPathologic.exe').unlink()
+    host.rename(package / 'OpenPathologic.exe')
+    # The Notepad of an old Windows wants these ends of line.
+    (package / 'README.txt').write_text((ROOT / 'tools/demo/README.txt').read_text(encoding='utf-8'), encoding='ascii', newline='\r\n')
 
 
 def wrap_test(output, program):
@@ -90,7 +103,6 @@ def wrap_test(output, program):
     test = output / 'PruebaNotebook'
     if test.exists():
         shutil.rmtree(test)
-    (program / 'LEEME.txt').unlink()
     copy(ROOT / 'tools/notebook', test, 'LEEME.txt', 'PROBAR.cmd')
     program.rename(test / 'programa')
     for name in ('LEEME.txt', 'PROBAR.cmd'):
@@ -128,6 +140,8 @@ def main():
     # The import is made again when this changes, so two packages of the same commit must differ if the game does.
     game = hashlib.sha256((package / 'game' / ASSEMBLIES / 'OpenPathologic.Godot.dll').read_bytes()).hexdigest()[:10]
     (package / 'version.txt').write_text(f'{commit} {game}\n', encoding='ascii')
+    if not options.notebook_test:
+        tidy(package, sources / 'publish/tidy/OpenPathologic.exe')
     shutil.rmtree(sources)
     files, found = problems(package)
     print(f'{package}: {len(files)} files, {sum(path.stat().st_size for path in files.values()) / 1e6:.0f} MB, {commit}')
@@ -137,6 +151,10 @@ def main():
         test, archive = wrap_test(output, package), output / 'PruebaNotebook.zip'
         compress(test, archive)
         print(f'{test}: {archive.name} {archive.stat().st_size / 1e6:.0f} MB')
+    if not options.notebook_test and not found:
+        archive = output / 'OpenPathologic-demo.zip'
+        compress(package, archive)
+        print(f'{archive}: {archive.stat().st_size / 1e6:.0f} MB')
     return 1 if found else 0
 
 

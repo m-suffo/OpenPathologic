@@ -28,8 +28,8 @@ try
 catch (Exception exception) when (exception is DemoException or IOException or UnauthorizedAccessException)
 {
     Console.WriteLine();
-    Console.WriteLine($"No se pudo seguir. {exception.Message}");
-    if (exception is not DemoException) Console.WriteLine("Cerrá el juego si está abierto y probá de nuevo.");
+    Console.WriteLine($"Could not go on. {exception.Message}");
+    if (exception is not DemoException) Console.WriteLine("Close the game if it is open and try again.");
     if (isInteractive) WaitForKey();
     return 1;
 }
@@ -38,7 +38,7 @@ static void WaitForKey()
 {
     // What was pressed before, such as the Esc that stopped the test, does not count.
     while (Console.KeyAvailable) Console.ReadKey(intercept: true);
-    Console.WriteLine("Apretá una tecla para cerrar.");
+    Console.WriteLine("Press any key to close.");
     Console.ReadKey(intercept: true);
 }
 
@@ -55,7 +55,7 @@ void Start(string[] options)
     if (Directory.Exists(carried) && GameImport.HasScripts(Path.Combine(package, "game")))
     {
         IReadOnlyList<string> missing = GameFolder.Missing(carried);
-        if (missing.Count > 0) throw new DemoException($"A esta demo le falta {string.Join(", ", missing)}. Descomprimí el zip entero otra vez.");
+        if (missing.Count > 0) throw new DemoException($"This demo is missing {string.Join(", ", missing)}. Extract the whole zip again.");
         Open(package, home, Path.Combine(package, "game"), carried);
         return;
     }
@@ -67,9 +67,9 @@ void Start(string[] options)
     string fingerprint = GameFolder.Fingerprint(data);
     if (!import.IsReady(fingerprint))
     {
-        Console.WriteLine($"Juego encontrado en {data}");
+        Console.WriteLine($"Game found in {data}");
         if (fingerprint != GameFolder.KnownScripts) AskUnknownVersion();
-        Console.WriteLine("Es el primer arranque: hay que preparar los guiones con tu copia. Se hace una sola vez.");
+        Console.WriteLine("First start: the scripts of your copy have to be prepared. This is done only once.");
         import.Run(data, fingerprint, Progress);
         Console.WriteLine();
     }
@@ -85,7 +85,7 @@ static FileStream TakeTurn(string path)
     }
     catch (IOException)
     {
-        throw new DemoException("Ya hay otra ventana preparando o abriendo el juego. Esperá a que termine.");
+        throw new DemoException("Another window is already preparing or opening the game. Wait for it to finish.");
     }
 }
 
@@ -96,13 +96,13 @@ string FindGame(string? given, string choice, bool ask)
     {
         string? known = File.Exists(choice) ? GameFolder.DataFolder(File.ReadAllText(choice)) : null;
         if ((known ?? GameFolder.Around(AppContext.BaseDirectory) ?? GameFolder.Installed().FirstOrDefault()) is { } found) return found;
-        Console.WriteLine("No encontré Pathologic Classic HD instalado con GOG ni con Steam.");
+        Console.WriteLine("Pathologic Classic HD was not found, neither from GOG nor from Steam.");
     }
     while (true)
     {
-        Console.WriteLine("Arrastrá acá la carpeta del juego (o escribí su ruta) y apretá Enter. Vacío para salir.");
+        Console.WriteLine("Drag the folder of the game here (or type its path) and press Enter. Leave it empty to quit.");
         string folder = Console.ReadLine() ?? "";
-        if (folder.Trim().Length == 0) throw new DemoException("Hace falta una copia instalada de Pathologic Classic HD.");
+        if (folder.Trim().Length == 0) throw new DemoException("An installed copy of Pathologic Classic HD is needed.");
         if (GameFolder.DataFolder(folder) is { } data) return data;
         Console.WriteLine(NotThere(folder));
     }
@@ -111,18 +111,18 @@ string FindGame(string? given, string choice, bool ask)
 static string NotThere(string folder)
 {
     folder = folder.Trim().Trim('"');
-    if (!Directory.Exists(folder)) return $"La carpeta «{folder}» no existe.";
+    if (!Directory.Exists(folder)) return $"The folder \"{folder}\" does not exist.";
     string data = Path.Combine(folder, "data");
     IReadOnlyList<string> missing = GameFolder.Missing(Directory.Exists(data) ? data : folder);
-    return $"En «{folder}» no está Pathologic Classic HD: falta {string.Join(", ", missing)}.";
+    return $"Pathologic Classic HD is not in \"{folder}\": {string.Join(", ", missing)} missing.";
 }
 
 void AskUnknownVersion()
 {
-    Console.WriteLine("Los guiones de esta copia no son los de la versión que conocemos (GOG 1.0.3). Puede ser otra edición, el Pathologic de 2005 o un mod.");
-    Console.WriteLine("Puede fallar al prepararse o durante el juego. ¿Probar igual? (s/N)");
-    if (Console.ReadLine()?.Trim().StartsWith("s", StringComparison.OrdinalIgnoreCase) != true)
-        throw new DemoException("Esta versión del juego no está probada.");
+    Console.WriteLine("The scripts of this copy are not those of the tested version (GOG 1.0.3). It may be another edition, the 2005 Pathologic or a mod.");
+    Console.WriteLine("It may fail while preparing or during the game. Try anyway? (y/N)");
+    if (Console.ReadLine()?.Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase) != true)
+        throw new DemoException("This version of the game is not tested.");
 }
 
 // A step takes one line; the same step with more text rewrites it.
@@ -135,7 +135,7 @@ void Progress(string text)
 
 static void Open(string package, string home, string project, string data)
 {
-    Console.WriteLine("Abriendo el juego…");
+    Console.WriteLine("Opening the game...");
     string log = Path.Combine(home, "game.log");
     var start = new ProcessStartInfo(Path.Combine(package, "engine", "Godot.exe"), ["--path", project, "--log-file", log, "--", "play", data])
     {
@@ -147,5 +147,5 @@ static void Open(string package, string home, string project, string data)
     start.Environment.Remove("OPENPATHOLOGIC_RESOURCES");
     using Process game = Process.Start(start)!;
     if (game.WaitForExit(TimeSpan.FromSeconds(15)) && game.ExitCode != 0)
-        throw new DemoException($"El juego se cerró solo (código {game.ExitCode}). El registro está en {log}");
+        throw new DemoException($"The game closed by itself (code {game.ExitCode}). The log is in {log}");
 }

@@ -19,4 +19,4 @@ El resultado trae el modelo de la computadora, sus piezas y los tiempos
 medidos. No trae nombres, números de serie ni datos de la red.
 
 Para borrar todo: borrá esta carpeta. El juego instalado, sus partidas y sus
-opciones no se tocan. Licencias: carpeta «programa\licencias».
+opciones no se tocan. Licencias: carpeta «programa\licences».
