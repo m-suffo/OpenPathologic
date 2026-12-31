@@ -161,6 +161,9 @@ internal sealed partial class CharacterWindow : CanvasLayer
         label.AddThemeFontSizeOverride("font_size", FontSize(form, 20));
         if (grey is { } shade) label.Modulate = new Color(shade, shade, shade);
         Place(label, rect);
+        // The original's boxes are lower than a line of text (ENG-180): what does not fit goes out evenly above and below.
+        float excess = label.GetCombinedMinimumSize().Y - rect.Size.Y;
+        if (grey != null && excess > 0) label.Position -= new Vector2(0, excess / 2);
         _labels[name] = label;
     }
 

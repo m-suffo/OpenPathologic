@@ -411,7 +411,10 @@ internal static class PlayerCheck
             $"progress_px={window.ProgressFill:F1}");
         Require(window.TimeText == $"{clock.TimeOfDay.Hour} : {clock.TimeOfDay.Minute:00} Day {clock.Day}" && window.HoursText == "6",
             "Unexpected sleep window time or hour box.");
-        Require(Math.Abs(widths[0] - 408) < 0.01f && Math.Abs(widths[1] - 204) < 4 && widths[2] < 16 && widths[3] < 24 && widths[4] == 0,
+        // Capture 18 has the interface mod, whose bars are twice as wide as the original's (ENG-180).
+        float scale = widths[0] / 408;
+        Require((Math.Abs(scale - 1) < 0.001f || Math.Abs(scale - 0.5f) < 0.001f) && Math.Abs(widths[1] - 204 * scale) < 4 * scale &&
+            widths[2] < 16 * scale && widths[3] < 24 * scale && widths[4] == 0,
             "The bars do not match capture 18.");
 
         window.Press("button_minus");
