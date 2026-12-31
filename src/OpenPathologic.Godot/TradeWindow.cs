@@ -31,8 +31,8 @@ internal sealed partial class TradeWindow : Control
         StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered
     };
     private const float DragThreshold = 6;
-    private const float PanelWidth = 304;
     private QuestTrade? _trade;
+    private float _panelWidth;
     private Drag? _press;
 
     internal TradeWindow(PlayerArt art, Inventory inventory, Func<ItemDefinition, bool, int?, string> tip, Action leave, Action changed)
@@ -50,8 +50,9 @@ internal sealed partial class TradeWindow : Control
         Build();
     }
 
-    /// <summary>The slots of one side, in the form's order.</summary>
-    internal const int Slots = 16;
+    /// <summary>The slots of one side, in the form's order: 34 in the original's form, 16 in the one of the interface mod at twice the
+    /// size (ENG-180).</summary>
+    internal int Slots => _sides[0].Icons.Length;
 
     /// <summary>The slots of a row; the form lays them out two by two.</summary>
     internal const int Columns = 2;
@@ -240,7 +241,12 @@ internal sealed partial class TradeWindow : Control
     private void Build()
     {
         XElement form = _art.Form("trade_1920x1080.xml");
-        foreach (XElement part in form.Descendants("form"))
+        List<XElement> parts = [.. form.Descendants("form")];
+        foreach (Side side in _sides) side.Resize(parts.Count(part => ((string?)part.Attribute("name"))?.StartsWith(side.Buy ? "l_slot" : "r_slot", StringComparison.Ordinal) == true));
+        if (Slots == 0 || _sides[1].Icons.Length != Slots) throw new OpenPathologic.Formats.MalformedDataException("The barter form lacks some of its slots.");
+        _panelWidth = Number(parts.FirstOrDefault(part => (string?)part.Attribute("name") == "panel_left")
+            ?? throw new OpenPathologic.Formats.MalformedDataException("The barter form lacks its left panel."), "w");
+        foreach (XElement part in parts)
         {
             string name = (string?)part.Attribute("name") ?? string.Empty;
             var rect = new Rect2(Number(part, "x"), Number(part, "y"), Number(part, "w"), Number(part, "h"));
@@ -299,13 +305,13 @@ internal sealed partial class TradeWindow : Control
         }
         if (_sides.Any(side => side.Icons.Any(icon => icon == null)))
             throw new OpenPathologic.Formats.MalformedDataException("The barter form lacks some of its slots.");
-        _ghost.Size = new Vector2(104, 104);
+        _ghost.Size = SlotRect(true, 0).Size;
         AddChild(_ghost);
     }
 
-    private const int PageRows = Slots / Columns;
+    private int PageRows => Slots / Columns;
 
-    private static int SlotNumber(string name) =>
+    private int SlotNumber(string name) =>
         int.TryParse(name.AsSpan(6), NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number >= 1 && number <= Slots ? number - 1
             : throw new OpenPathologic.Formats.MalformedDataException("A barter slot is not numbered within the form's slots.");
 
@@ -326,8 +332,8 @@ internal sealed partial class TradeWindow : Control
     /// <summary>The wheel: scrolls the side whose panel holds the point (design units) by a row per notch. False elsewhere.</summary>
     internal bool Wheel(Vector2 point, bool up)
     {
-        bool left = point.X < PanelWidth;
-        if (!left && point.X < 1920 - PanelWidth) return false;
+        bool left = point.X < _panelWidth;
+        if (!left && point.X < 1920 - _panelWidth) return false;
         return Scroll(left, up ? -1 : 1);
     }
 
@@ -385,7 +391,7 @@ internal sealed partial class TradeWindow : Control
     // Hypothesis: the middle and the other side's panel are the offer (the whole stack goes in); the stack's own panel is where it came from.
     private void Drop(Drag drag, Vector2 point)
     {
-        bool onOwn = drag.Buy ? point.X < PanelWidth : point.X >= 1920 - PanelWidth;
+        bool onOwn = drag.Buy ? point.X < _panelWidth : point.X >= 1920 - _panelWidth;
         if (!new Rect2(0, 0, 1920, 1080).HasPoint(point)) LastDrop = "cancel";
         else if (onOwn) LastDrop = UnstageAll(drag.Buy, drag.Slot) ? "unstage" : "cancel";
         else LastDrop = StageAll(drag.Buy, drag.Slot) ? "stage" : "cancel";
@@ -460,11 +466,14 @@ internal sealed partial class TradeWindow : Control
         internal bool Buy { get; } = buy;
         internal Dictionary<string, int> Staged { get; } = [];
         internal int Offset { get; set; }
-        internal ItemPicture[] Icons { get; } = new ItemPicture[Slots];
-        internal TextureRect[] Marks { get; } = new TextureRect[Slots];
-        internal TextureRect[] Shades { get; } = new TextureRect[Slots];
-        internal Label[] Counts { get; } = new Label[Slots];
-        internal AtlasTexture?[] Selected { get; } = new AtlasTexture?[Slots];
+        internal ItemPicture[] Icons { get; private set; } = [];
+        internal TextureRect[] Marks { get; private set; } = [];
+        internal TextureRect[] Shades { get; private set; } = [];
+        internal Label[] Counts { get; private set; } = [];
+        internal AtlasTexture?[] Selected { get; private set; } = [];
+
+        internal void Resize(int slots) => (Icons, Marks, Shades, Counts, Selected) =
+            (new ItemPicture[slots], new TextureRect[slots], new TextureRect[slots], new Label[slots], new AtlasTexture?[slots]);
     }
 
     private sealed class Drag(bool buy, int slot, Vector2 start)

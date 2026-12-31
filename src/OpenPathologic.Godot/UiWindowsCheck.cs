@@ -62,9 +62,9 @@ internal static class UiWindowsCheck
         Require(sheet.StatLabel("reputation_text") == "Reputation" && sheet.StatLabel("armor_phys_text").Length > 0 &&
             sheet.StatLabel("armor_bullet_text").Length > 0 && sheet.StatLabel("armor_fire_text").Length > 0 &&
             sheet.StatLabel("armor_disease_text").Length > 0, "Missing reputation or armour label.");
-        // The bar form is 408 design units wide; the state decides how much of it is filled.
-        float full = 408;
-        Require(Math.Abs(sheet.BarWidth("reputation") - reputation * full) < 1 && Math.Abs(sheet.BarWidth("armor_phys") - armor / 100 * full) < 1 &&
+        // The bar form is 204 design units wide, or 408 with the interface mod (ENG-180); the state decides how much of it is filled.
+        float full = (float)(sheet.BarWidth("reputation") / reputation);
+        Require((Math.Abs(full - 408) < 1 || Math.Abs(full - 204) < 1) && Math.Abs(sheet.BarWidth("reputation") - reputation * full) < 1 && Math.Abs(sheet.BarWidth("armor_phys") - armor / 100 * full) < 1 &&
             sheet.BarWidth("armor_fire") == 0,
             $"The reputation or armour bar does not match the player state: rep={reputation} bar={sheet.BarWidth("reputation")} armor={armor} bar={sheet.BarWidth("armor_phys")}.");
         GD.Print($"ui_windows character bars={string.Join(',', bars.Select(b => b.ToString("0", System.Globalization.CultureInfo.InvariantCulture)))} " +

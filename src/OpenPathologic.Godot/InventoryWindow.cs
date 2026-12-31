@@ -12,7 +12,6 @@ namespace OpenPathologic.Godot;
 internal sealed partial class InventoryWindow : CanvasLayer
 {
     private const int SlotCount = 12;
-    private const float SlotSize = 104;
     private static readonly string[] TabForms = ["button_weapon", "button_clothes", "button_medcine", "button_food", "button_other"];
     private readonly PlayerArt _art;
     private readonly Inventory _inventory;
@@ -41,8 +40,9 @@ internal sealed partial class InventoryWindow : CanvasLayer
         StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered
     };
     private const float DragThreshold = 6;
-    private static readonly Rect2 BarArea = new(160, 876, 1600, 204);
-    private static readonly Rect2 TrackArea = new(770, 584, 382, 28);
+    // Read from the forms: the interface mod's are twice as large as the original's (ENG-180).
+    private Rect2 _barArea;
+    private Rect2 _trackArea;
     // Ours, small and under the row: the keys of an open container, or for a moment what did not fit.
     private readonly Label _foot = new() { HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
     private const double FullSeconds = 3;
@@ -101,6 +101,8 @@ internal sealed partial class InventoryWindow : CanvasLayer
             if (name.StartsWith("dummy", StringComparison.Ordinal)) continue;
             var rect = new Rect2(Number(part, "x"), Number(part, "y"), Number(part, "w"), Number(part, "h"));
             if (StateImage(part, "default") is { } image) PlaceIn(_bar, Picture(image, _art), rect);
+            // The bar goes from the panel with the tabs down to the edge of the screen.
+            if (name == "panel") _barArea = new Rect2(rect.Position, new Vector2(rect.Size.X, 1080 - rect.Position.Y));
             int tab = Array.IndexOf(TabForms, name);
             if (tab >= 0) AddTab(part, rect, tab);
             else if (name.StartsWith("slot", StringComparison.Ordinal)) AddSlot(part, rect, int.Parse(name.AsSpan(4), CultureInfo.InvariantCulture) - 1);
@@ -352,7 +354,7 @@ internal sealed partial class InventoryWindow : CanvasLayer
         else if (!drag.Stock && _slotNames[drag.Slot] == null) return;
         drag.Active = true;
         _ghost.Texture = icon.Texture;
-        _ghost.Size = new Vector2(SlotSize, SlotSize);
+        _ghost.Size = icon.Size;
         _ghost.Visible = true;
     }
 
@@ -380,8 +382,8 @@ internal sealed partial class InventoryWindow : CanvasLayer
         Rect2? stockArea = StockArea();
         if (drag.Stock)
         {
-            if (SlotAt(point) >= 0 || BarArea.HasPoint(point)) LastDrop = TakeStack(drag.Slot) ? "take" : "cancel";
-            else LastDrop = BarArea.HasPoint(point) || stockArea?.HasPoint(point) == true ? "cancel" : "cancel:outside";
+            if (SlotAt(point) >= 0 || _barArea.HasPoint(point)) LastDrop = TakeStack(drag.Slot) ? "take" : "cancel";
+            else LastDrop = _barArea.HasPoint(point) || stockArea?.HasPoint(point) == true ? "cancel" : "cancel:outside";
             return;
         }
         int target = SlotAt(point);
@@ -398,7 +400,7 @@ internal sealed partial class InventoryWindow : CanvasLayer
             else LastDrop = "cancel";
         }
         else if (stockArea?.HasPoint(point) == true && PutStack(drag.Slot)) LastDrop = "put";
-        else if (BarArea.HasPoint(point) || stockArea?.HasPoint(point) == true) LastDrop = "cancel";
+        else if (_barArea.HasPoint(point) || stockArea?.HasPoint(point) == true) LastDrop = "cancel";
         // Let go away from the window: the stack stays on the ground (ENG-43s, PROVISIONAL rule; Classic HD data show no drop).
         else if (!IsTrading && _slotNames[drag.Slot] is { } dropped && DropItem?.Invoke(dropped) == true)
         {
@@ -482,7 +484,7 @@ internal sealed partial class InventoryWindow : CanvasLayer
         _stockOffset = Math.Clamp(_stockOffset, 0, Math.Max(0, stock.Items.Count - _stockIcons.Count));
         int hidden = stock.Items.Count - _stockIcons.Count;
         _slider.Visible = hidden > 0;
-        if (hidden > 0) _slider.Position = TrackArea.Position + new Vector2((TrackArea.Size.X - _slider.Size.X) * _stockOffset / hidden, 0);
+        if (hidden > 0) _slider.Position = _trackArea.Position + new Vector2((_trackArea.Size.X - _slider.Size.X) * _stockOffset / hidden, 0);
         ShowMode();
         WriteFoot();
         for (int i = 0; i < _stockIcons.Count; i++)
@@ -558,7 +560,7 @@ internal sealed partial class InventoryWindow : CanvasLayer
     {
         if (_stock == null || _stock.Items.Count <= _stockIcons.Count) return;
         int hidden = _stock.Items.Count - _stockIcons.Count;
-        ScrollStock(Math.Clamp((int)MathF.Round(x / TrackArea.Size.X * hidden), 0, hidden) - _stockOffset);
+        ScrollStock(Math.Clamp((int)MathF.Round(x / _trackArea.Size.X * hidden), 0, hidden) - _stockOffset);
     }
 
     // ui_container.bin scrolls its row with the wheel wherever the pointer is.
@@ -610,6 +612,7 @@ internal sealed partial class InventoryWindow : CanvasLayer
             }
             if (name == "scrollbar")
             {
+                _trackArea = rect;
                 if (StateImage(part, "slider") is { } knob) _slider.Texture = _art.Slice(knob);
                 var track = new Control { MouseFilter = Control.MouseFilterEnum.Stop };
                 track.GuiInput += input =>
@@ -617,8 +620,8 @@ internal sealed partial class InventoryWindow : CanvasLayer
                     if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } or
                         InputEventMouseMotion { ButtonMask: MouseButtonMask.Left }) ScrollTo(((InputEventMouse)input).Position.X);
                 };
-                PlaceIn(_slotsPanel, track, TrackArea);
-                PlaceIn(_slotsPanel, _slider, new Rect2(TrackArea.Position, new Vector2(14, TrackArea.Size.Y)));
+                PlaceIn(_slotsPanel, track, _trackArea);
+                PlaceIn(_slotsPanel, _slider, new Rect2(_trackArea.Position, new Vector2(_trackArea.Size.Y / 2, _trackArea.Size.Y)));
                 continue;
             }
             if (StateImage(part, "default") is not { } image) continue;

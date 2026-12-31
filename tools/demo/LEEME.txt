@@ -33,6 +33,11 @@ Teclas (se cambian en las opciones)
   P o C  estado      T  allegados     V  detector de peste
   F5 guardar         F8 o F9 cargar   Escape  menú
 
+Interfaz más grande (opcional)
+  A 1080p las ventanas originales se ven chicas. El mod «1080p remastered HUD»
+  las agranda, y la demo lo usa sola si está instalado en tu copia:
+    https://www.nexusmods.com/pathologicclassichd/mods/6
+
 Si algo falla
   Mandanos estos archivos, si están, y contanos qué estabas haciendo:
     %LOCALAPPDATA%\OpenPathologic\game.log

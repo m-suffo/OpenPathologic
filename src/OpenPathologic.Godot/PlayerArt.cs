@@ -97,10 +97,32 @@ internal sealed class PlayerArt
         return Entry(archive, key, limit);
     }
 
-    /// <summary>Reads a UI form: the loose file when there is one, else UI.vfs.</summary>
+    /// <summary>Reads a UI form: the loose file of a mod when it has the parts of the original's, else the one in UI.vfs.</summary>
     internal XElement Form(string name)
     {
-        string xml = Encoding.UTF8.GetString(Resource("UI", "UI.vfs", name, 1024 * 1024)).TrimStart('\uFEFF');
+        using var archive = VfsArchive.Open(Path.Combine(_directory, "UI.vfs"), useCp1251: true);
+        if (!File.Exists(Path.Combine(_directory, "UI", name))) return Parse(Entry(archive, name, 1024 * 1024));
+        try
+        {
+            XElement loose = Parse(Resource("UI", "UI.vfs", name, 1024 * 1024));
+            if (!archive.Contains(name)) return loose;
+            if (Parts(Parse(Entry(archive, name, 1024 * 1024))).Except(loose.DescendantsAndSelf("form").Select(UiForm.NameOf)).FirstOrDefault() is not { } lost) return loose;
+            GD.PushWarning($"The loose form {name} lacks {lost}: the original is used.");
+        }
+        catch (Exception error) when (error is IOException or PathologicDataException && archive.Contains(name))
+        {
+            GD.PushWarning($"The loose form {name} was not read ({error.Message}): the original is used.");
+        }
+        return Parse(Entry(archive, name, 1024 * 1024));
+    }
+
+    // The names inside a form. The slots do not count: each version of the barter window has its own number of them.
+    private static IEnumerable<string> Parts(XElement form) => form.Descendants("form").Select(UiForm.NameOf)
+        .Where(part => !part.Contains("slot", StringComparison.Ordinal));
+
+    private static XElement Parse(byte[] form)
+    {
+        string xml = Encoding.UTF8.GetString(form).TrimStart('\uFEFF');
         try { return XDocument.Parse(xml).Root ?? throw new MalformedDataException("The UI form has no root."); }
         catch (System.Xml.XmlException)
         {

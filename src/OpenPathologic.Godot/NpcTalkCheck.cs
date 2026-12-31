@@ -514,10 +514,10 @@ internal static partial class NpcTalkCheck
         TradeWindow barter = window.Barter;
         int sellable = inventory.Stacks.Count(stack => stack.Name != Inventory.MoneyName);
         int pricedGoods = goods.Count(stack => stack.Name != Inventory.MoneyName);
-        int shownBuy = Enumerable.Range(0, TradeWindow.Slots).Count(slot => barter.SlotStack(true, slot) != null);
-        int shownSell = Enumerable.Range(0, TradeWindow.Slots).Count(slot => barter.SlotStack(false, slot) != null);
-        if (!barter.Visible || TradeWindow.Slots != 16 || shownBuy != Math.Min(TradeWindow.Slots, pricedGoods) || shownSell != Math.Min(TradeWindow.Slots, sellable))
-            throw new InvalidOperationException($"The barter window shows {shownBuy} goods and {shownSell} sales of {pricedGoods} and {sellable} ({TradeWindow.Slots} slots).");
+        int shownBuy = Enumerable.Range(0, barter.Slots).Count(slot => barter.SlotStack(true, slot) != null);
+        int shownSell = Enumerable.Range(0, barter.Slots).Count(slot => barter.SlotStack(false, slot) != null);
+        if (!barter.Visible || barter.Slots is not (16 or 34) || shownBuy != Math.Min(barter.Slots, pricedGoods) || shownSell != Math.Min(barter.Slots, sellable))
+            throw new InvalidOperationException($"The barter window shows {shownBuy} goods and {shownSell} sales of {pricedGoods} and {sellable} ({barter.Slots} slots).");
         // Street citizens swap goods (ENG-58): give the player some of what this one takes.
         if (trade.Terms.BarterProfile is not { } profile || trade.Purse != 0) throw new InvalidOperationException($"{citizen.Name} does not swap goods.");
         ItemDefinition taken = inventory.Catalog.Items.Where(item => trade.PriceOf(item.Name, false) != null && inventory.Count(item.Name) + 2 <= item.MaxStackSize)
@@ -525,7 +525,7 @@ internal static partial class NpcTalkCheck
             throw new InvalidOperationException($"Nothing has a price in the swap {profile}.");
         if (!inventory.Add(taken.Name, taken.MaxStackSize - inventory.Count(taken.Name))) throw new InvalidOperationException("Could not give test goods.");
         window.RefreshTrade();
-        int Slot(bool buy, string name) => Enumerable.Range(0, TradeWindow.Slots).FirstOrDefault(slot => barter.SlotStack(buy, slot)?.Split(':')[0] == name, -1);
+        int Slot(bool buy, string name) => Enumerable.Range(0, barter.Slots).FirstOrDefault(slot => barter.SlotStack(buy, slot)?.Split(':')[0] == name, -1);
         int money = inventory.Count("Money"), owned = inventory.Count(taken.Name), worth = trade.PriceOf(taken.Name, false)!.Value, give = Slot(false, taken.Name);
         // An empty offer does nothing, and nothing is taken for nothing.
         if (barter.Confirm()) throw new InvalidOperationException("An empty offer made an exchange.");
@@ -624,7 +624,7 @@ internal static partial class NpcTalkCheck
     // Nothing is confirmed; the offer is left empty and the inventory as it was.
     private static string TradeInput(TradeWindow barter, InventoryWindow window, Inventory inventory, QuestTrade trade)
     {
-        int slot = Enumerable.Range(0, TradeWindow.Slots).FirstOrDefault(i => barter.SlotStack(false, i) != null, -1);
+        int slot = Enumerable.Range(0, barter.Slots).FirstOrDefault(i => barter.SlotStack(false, i) != null, -1);
         if (slot < 0) return "input=none";
         int count = int.Parse(barter.SlotStack(false, slot)!.Split(':')[1], CultureInfo.InvariantCulture);
         Vector2 origin = barter.SlotRect(false, slot).Position;
@@ -670,12 +670,12 @@ internal static partial class NpcTalkCheck
         // Scroll: give one of each item the player lacks so the sell side has more than its 16 slots, then take them back.
         List<string> added = [];
         foreach (ItemDefinition item in inventory.Catalog.Items.Where(item => item.Name != Inventory.MoneyName && inventory.Count(item.Name) == 0))
-            if (barter.StackCount(false) < TradeWindow.Slots + 6 && inventory.Add(item.Name, 1)) added.Add(item.Name);
+            if (barter.StackCount(false) < barter.Slots + 6 && inventory.Add(item.Name, 1)) added.Add(item.Name);
         window.RefreshTrade();
         int stacks = barter.StackCount(false), scrolled = 0;
         try
         {
-            if (stacks > TradeWindow.Slots)
+            if (stacks > barter.Slots)
             {
                 string? top = barter.SlotStack(false, 0);
                 if (barter.Scroll(false, -1) || barter.Offset(false) != 0) Fail("scrolled above the top");
@@ -684,7 +684,7 @@ internal static partial class NpcTalkCheck
                     Fail("the wheel did not scroll back to the top");
                 int guard = 0;
                 while (barter.Scroll(false, 1) && guard++ < 100) { }
-                if (barter.Offset(false) + TradeWindow.Slots < stacks || barter.Offset(false) + TradeWindow.Columns >= stacks || barter.SlotStack(false, 0) == null)
+                if (barter.Offset(false) + barter.Slots < stacks || barter.Offset(false) + TradeWindow.Columns >= stacks || barter.SlotStack(false, 0) == null)
                     Fail($"the bottom of the list is wrong (offset {barter.Offset(false)} of {stacks})");
                 // A staged unit stays with its stack when the list moves: in a swap only the first stacks may have a price.
                 barter.Scroll(false, -100);
