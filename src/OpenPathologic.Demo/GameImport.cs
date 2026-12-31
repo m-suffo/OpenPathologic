@@ -34,20 +34,20 @@ internal sealed class GameImport(string package, string home)
         foreach (string folder in new[] { Game, work })
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
 
-        report("1/3 Leyendo los guiones de tu copia del juego");
+        report("1/3 Reading the scripts of your copy of the game");
         string[] lists = [.. File.ReadAllLines(Path.Combine(package, "scripts.txt")).SelectMany(line => line.Split(' ', 2))];
-        RunTool("El importador no pudo leer los guiones", [Path.Combine(package, "importer", "OpenPathologic.Cli.dll"), "--cp1251", "script-transpile", data, work,
+        RunTool("The importer could not read the scripts", [Path.Combine(package, "importer", "OpenPathologic.Cli.dll"), "--cp1251", "script-transpile", data, work,
             "--script", "scene_eva_danko.bin", "--target", "runtime", "--world-start", "world_danko.xml", .. lists], null);
 
-        report("2/3 Preparando la carpeta del juego");
+        report("2/3 Preparing the folder of the game");
         CopyFolder(Path.Combine(package, "game"), Game);
 
-        const string compiling = "3/3 Compilando los guiones (suele tardar cerca de un minuto)";
+        const string compiling = "3/3 Compiling the scripts (it usually takes about a minute)";
         report(compiling);
         Compile(work, seconds => report($"{compiling}: {seconds} s"));
 
         if (!HasScripts(Game))
-            throw new DemoException($"Los guiones se compilaron, pero {AssemblyName} desapareció. Puede haberlo borrado el antivirus: fijate en su historial y probá de nuevo.");
+            throw new DemoException($"The scripts were compiled, but {AssemblyName} is gone. An antivirus may have removed it: look at its history and try again.");
 
         // They hold the text of the original and are not needed any more.
         Directory.Delete(work, recursive: true);
@@ -72,7 +72,7 @@ internal sealed class GameImport(string package, string home)
             "-nologo", "-target:library", "-optimize+", "-nostdlib", "-langversion:latest", $"-out:\"{Path.Combine(output, AssemblyName)}\"",
             .. references.Select(path => $"-r:\"{path}\""), $"\"{friend}\"", $"\"{Path.Combine(work, "ImportedScene.g.cs")}\""
         ]);
-        RunTool("El compilador no pudo con los guiones", [Path.Combine(package, "compiler", "csc.dll"), $"@{options}"], tick);
+        RunTool("The compiler could not build the scripts", [Path.Combine(package, "compiler", "csc.dll"), $"@{options}"], tick);
     }
 
     private void RunTool(string failure, IEnumerable<string> arguments, Action<int>? tick)
@@ -100,8 +100,8 @@ internal sealed class GameImport(string package, string home)
         tool.WaitForExit();
         if (tool.ExitCode == 0) return;
         File.WriteAllText(ErrorLog, said.ToString());
-        string first = said.ToString().Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0) ?? "sin mensaje";
-        throw new DemoException($"{failure} (código {tool.ExitCode}): {first}{Environment.NewLine}El detalle completo está en {ErrorLog}");
+        string first = said.ToString().Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0) ?? "no message";
+        throw new DemoException($"{failure} (code {tool.ExitCode}): {first}{Environment.NewLine}The full detail is in {ErrorLog}");
     }
 
     /// <summary>Makes a program of the package use the package's .NET, and not one of the PC.</summary>

@@ -5,9 +5,11 @@ import hashlib
 from pathlib import Path
 import sys
 
-# Every file of the package matches one of these; anything new has to be added here on purpose.
+# In sight in the demo, which has all the rest in "files". The test has no such folder.
+IN_SIGHT = ('README.txt', 'OpenPathologic.exe')
+# Every other file of the package matches one of these; anything new has to be added here on purpose.
 ALLOWED = (
-    'LEEME.txt', 'version.txt', 'scripts.txt', 'licencias/*.txt',
+    'LEEME.txt', 'version.txt', 'scripts.txt', 'licences/*.txt',
     'OpenPathologic.exe', 'OpenPathologic.dll', 'OpenPathologic.deps.json', 'OpenPathologic.runtimeconfig.json',
     'importer/OpenPathologic.*.dll', 'importer/OpenPathologic.*.json',
     'compiler/csc.dll', 'compiler/csc.*.json', 'compiler/Microsoft.CodeAnalysis.dll', 'compiler/Microsoft.CodeAnalysis.CSharp.dll',
@@ -27,6 +29,9 @@ GENERATED = (b'CreateWorld', 'CreateWorld'.encode('utf-16-le'))
 
 
 def allowed(name):
+    if name in IN_SIGHT:
+        return True
+    name = name.removeprefix('files/')
     if not any(fnmatch(name, pattern) for pattern in ALLOWED):
         return False
     return not name.startswith('runtime/shared/') or name.endswith(RUNTIME_SUFFIXES)
@@ -66,7 +71,7 @@ def problems(package, data=None):
         if content.startswith(ORIGINAL_MAGICS):
             found.append(f'{name}: an asset')
         # The importer holds the text it writes.
-        if name != 'importer/OpenPathologic.Cli.dll' and path.name.startswith('OpenPathologic') and any(mark in content for mark in GENERATED):
+        if name.removeprefix('files/') != 'importer/OpenPathologic.Cli.dll' and path.name.startswith('OpenPathologic') and any(mark in content for mark in GENERATED):
             found.append(f'{name}: has generated scripts inside')
         original = originals.get(hashlib.sha256(content).digest())
         if original:

@@ -11,4 +11,11 @@
     <InternalsVisibleTo Include="OpenPathologic.Runtime.Tests" />
     <None Update="scripts.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- The program that the player opens: the same one, but with all the rest in the "files" folder beside it.
+       The runtime is looked for from the folder of the .dll. -->
+  <Target Name="CreateTidyHost" AfterTargets="Publish" DependsOnTargets="_GetAppHostPaths">
+    <MakeDir Directories="$(PublishDir)tidy" />
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)" AppHostDestinationPath="$(PublishDir)tidy/OpenPathologic.exe" AppBinaryName="files\OpenPathologic.dll"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')" DotNetSearchLocations="AppRelative" AppRelativeDotNet="runtime" />
+  </Target>
 </Project>

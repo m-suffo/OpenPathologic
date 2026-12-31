@@ -30,6 +30,15 @@ class DemoPackageTests(unittest.TestCase):
     def test_empty_folder_is_not_a_package(self):
         self.assertTrue(problems(self.package / 'nothing')[1])
 
+    def test_tidy_package(self):
+        assembly = 'files/game/.godot/mono/temp/bin/Debug/OpenPathologic.Runtime.dll'
+        for name in ('README.txt', 'OpenPathologic.exe', 'files/version.txt', 'files/importer/OpenPathologic.Cli.dll'):
+            self.add(name, b'x')
+        self.assertEqual(self.found(), [])
+        self.add(assembly, b'MZ CreateWorld')
+        self.add('files/notes.txt', b'x')
+        self.assertEqual(self.found(), [f'{assembly}: has generated scripts inside', 'files/notes.txt: not expected in the package'])
+
     def test_generated_scripts(self):
         assemblies = 'game/.godot/mono/temp/bin/Debug/'
         for name, content in (('import/ImportedScene.g.cs', b'x'), (assemblies + 'OpenPathologic.Imported.dll', b'MZ'),
@@ -40,8 +49,8 @@ class DemoPackageTests(unittest.TestCase):
 
     def test_unexpected_and_original_files(self):
         self.add('runtime/shared/Microsoft.NETCore.App/10.0.0/picture.png', b'x')
-        self.add('licencias/sound.txt', b'OggS')
-        self.assertEqual(self.found(), ['licencias/sound.txt: an asset',
+        self.add('licences/sound.txt', b'OggS')
+        self.assertEqual(self.found(), ['licences/sound.txt: an asset',
                                         'runtime/shared/Microsoft.NETCore.App/10.0.0/picture.png: not expected in the package'])
 
     def test_same_bytes_as_a_resource_of_an_archive(self):

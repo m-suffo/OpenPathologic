@@ -46,9 +46,15 @@ internal static partial class GameFolder
         return new[] { Path.Combine(folder, "data"), folder }.Where(each => Missing(each).Count == 0).Select(Path.GetFullPath).FirstOrDefault();
     }
 
-    /// <summary>The <c>data</c> folder of the game when the demo was put inside it, loose or in a folder of its own.</summary>
-    internal static string? Around(string package) =>
-        DataFolder(package) ?? (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(package)) is { } parent ? DataFolder(parent) : null);
+    /// <summary>The <c>data</c> folder of the game when the demo was put inside it, loose or in a folder of its own. The program itself is
+    /// in the <c>files</c> folder of the demo.</summary>
+    internal static string? Around(string package)
+    {
+        string? folder = Path.TrimEndingDirectorySeparator(package);
+        for (int level = 0; level < 3 && folder != null; level++, folder = Path.GetDirectoryName(folder))
+            if (DataFolder(folder) is { } data) return data;
+        return null;
+    }
 
     /// <summary>The files of the game that are not in <paramref name="data"/>.</summary>
     internal static IReadOnlyList<string> Missing(string data) => [.. Required.Where(name => !File.Exists(Path.Combine(data, name)))];

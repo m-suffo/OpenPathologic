@@ -12,7 +12,7 @@ A reimplementation of the engine of *Pathologic Classic HD* in C#, with Godot 4.
 
 ## Play the demo
 
-A test version of the Bachelor's first day, for 64-bit Windows 10 or 11. Its instructions are in Spanish.
+A test version of the Bachelor's first day, for 64-bit Windows 10 or 11.
 
 1. Install your own copy of *Pathologic Classic HD*. Only the GOG edition (1.0.3) is tested. The download has none of the game's files.
 2. Get the zip from [Releases](https://github.com/m-suffo/OpenPathologic/releases) and extract all of it.
@@ -21,7 +21,7 @@ A test version of the Bachelor's first day, for 64-bit Windows 10 or 11. Its ins
 
 Optional: at 1080p the original windows look small. The mod [1080p remastered HUD](https://www.nexusmods.com/pathologicclassichd/mods/6) makes them bigger, and the demo uses it if it is installed in your copy.
 
-Nothing else has to be installed, and the folder of the game is only read. `LEEME.txt` has the keys, how to remove it, and which files to send if it fails.
+Nothing else has to be installed, and the folder of the game is only read. You only open `OpenPathologic.exe`; the `files` folder has the engine and the tools it needs. `README.txt` has the keys, how to remove it, and which files to send if it fails.
 
 ## Build it yourself: requirements
 
@@ -42,7 +42,7 @@ dotnet build src/OpenPathologic.Godot
 & $godot --path src/OpenPathologic.Godot -- play $data
 ```
 
-`tools/package_demo.py` makes a folder that does all this by itself on another computer. The texts of that package are in Spanish.
+`tools/package_demo.py` makes a folder that does all this by itself on another computer.
 
 ## Test
 
